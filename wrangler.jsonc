@@ -6,6 +6,8 @@
   "main": "cloudflare/worker.ts",
   "compatibility_date": "2026-12-01",
   "observability": { "enabled": true },
+  // Keep variables added in the dashboard (keys, passwords) when GitHub deploys a new version.
+  "keep_vars": true,
 
   // Your address. nestwebs.com must be a zone in this Cloudflare account; the DNS record is created for you.
   "routes": [{ "pattern": "crm.nestwebs.com", "custom_domain": true }],

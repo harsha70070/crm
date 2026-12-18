@@ -588,6 +588,8 @@ a.conclusion:hover { border-color: var(--line-strong); text-decoration: none; tr
 .sim-chat .body { flex: 1; overflow-y: auto; padding: 18px 20px; scroll-behavior: smooth; }
 .sim-chat form { display: flex; gap: 8px; padding: 12px 14px; border-top: 1px solid var(--line); }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; padding: 12px 14px 0; border-top: 1px solid var(--line); }
+.sim-start-btns { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 16px; }
+.sim-start-btns .btn { min-height: 46px; padding-inline: 18px; }
 .chip { border: 1px solid var(--line-strong); background: var(--surface-2); border-radius: 999px; padding: 4px 12px; font-size: 13px; cursor: pointer; color: var(--text); transition: border-color .15s, color .15s, transform .1s; }
 .chip:hover { border-color: var(--brand); color: var(--ink); }
 .chip:active { transform: scale(.97); }
@@ -683,7 +685,11 @@ code.env { background: var(--surface-2); border: 1px solid var(--line); padding:
   .kv { grid-template-columns: 112px 1fr; }
   .kcard { cursor: default; }
   .kcard select { display: block; width: 100%; }
-  .chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 10px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .chips { flex-wrap: nowrap; overflow-x: auto; padding: 10px 12px; scrollbar-width: none; -webkit-overflow-scrolling: touch; scroll-snap-type: x proximity;
+    -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
+  .chips::-webkit-scrollbar { display: none; }
+  .chips .chip { flex: none; scroll-snap-align: start; font-size: 14px; padding: 7px 12px; }
+  .sim-start-btns .btn { flex: 1 1 140px; justify-content: center; }
   .chips::-webkit-scrollbar { display: none; }
   .chip { flex: none; }
   .sim-chat form { gap: 6px; padding: 10px; }

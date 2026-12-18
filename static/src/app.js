@@ -1071,16 +1071,22 @@
     const agentId = +(params.get("agent") || (agents[0] && agents[0].id));
     const leadId = params.get("lead") || "";
     const voiceReady = API.mode === "server" && API.health.voice_ready;
-    const quick = [["Yes, tell me.", "en"], ["Telugu lo matladandi", "te"], ["నాకు బట్టల షాప్ ఉంది.", "te"], ["ಹೌದು, ಹೇಳಿ. ನನ್ನದು ಬೇಕರಿ ಇದೆ.", "kn"],
+    const QUICK_SALES = [["Yes, tell me.", "en"], ["Telugu lo matladandi", "te"], ["నాకు బట్టల షాప్ ఉంది.", "te"], ["ಹೌದು, ಹೇಳಿ. ನನ್ನದು ಬೇಕರಿ ಇದೆ.", "kn"],
       ["हाँ बोलिए, पर अभी मैं बिज़ी हूँ।", "hi"], ["कल शाम 4 बजे", "hi"], ["Hyderabad", "en"], ["10 వేలు", "te"], ["Are you a robot?", "en"],
       ["How much does it cost?", "en"], ["ನಾಳೆ ಬೆಳಿಗ್ಗೆ 11 ಗಂಟೆಗೆ", "kn"], ["Please don't call me again.", "en"]];
+    const QUICK_HOMES = [["Yes, tell me.", "en"], ["Telugu lo matladandi", "te"], ["మాకు 2 BHK కావాలి, సొంతానికి.", "te"], ["ನನಗೆ 3 BHK ಬೇಕು.", "kn"],
+      ["बजट 90 लाख तक है।", "hi"], ["Price is too high.", "en"], ["When is possession?", "en"], ["Do you help with home loans?", "en"],
+      ["I need to ask my wife.", "en"], ["Send details on WhatsApp.", "en"], ["శనివారం 11 గంటలకు సైట్ విజిట్ ఓకే.", "te"], ["Are you a robot?", "en"], ["Not interested.", "en"]];
+    const isHomes = (id) => { const a = agents.find((x) => x.id === id); return !!a && (/real estate|site visit/i.test(a.name) || (a.analysis_fields || []).some((f) => f.name === "configuration")); };
+    const chipsFor = (id) => (isHomes(id) ? QUICK_HOMES : QUICK_SALES).map(([q, l]) => `<button type="button" class="chip" lang="${l}" data-q="${esc(q)}">${esc(q)}</button>`).join("");
     main.innerHTML = `<div class="page-head"><div><h1>Test the agent</h1><p>Type as the customer, in any of the four languages, and watch the agent switch. It uses the same engine as real calls${voiceReady ? ", or talk to it out loud with Voice test" : ""}.</p></div>
       <div class="actions test-controls"><select id="t-agent" style="width:auto" aria-label="Agent">${agents.map((a) => `<option value="${a.id}" ${a.id === agentId ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select>
         <select id="t-lead" style="width:auto" aria-label="Pretend to be">${['<option value="">As a new contact</option>'].concat(leads.map((l) => `<option value="${l.id}" ${String(l.id) === leadId ? "selected" : ""}>As ${esc(l.name || l.phone)}${l.preferred_language ? " (" + LANG[l.preferred_language].name + ")" : ""}</option>`)).join("")}</select>
         <button class="btn ${voiceReady ? "" : "primary"}" id="t-start" title="Text only: you type, the agent replies in text">${icon("chat")}Typed test</button>
         <button class="btn ${voiceReady ? "primary" : ""}" id="t-voice" ${voiceReady ? "" : "disabled"} title="${voiceReady ? "Talk using your microphone" : "Needs the server with a Sarvam AI key (or Azure Speech)"}">${icon("mic")}Voice test</button><button class="btn" id="t-share" title="Let anyone test the agent by voice from their own phone or laptop">${icon("users")}Share a test link</button>${voiceReady ? "" : `<span class="voice-hint">Voice test turns on once the server runs with a Sarvam AI key or Azure Speech (see Go live).</span>`}</div></div>
-      <div class="sim"><section class="panel sim-chat"><div class="body" id="t-body"><div class="empty"><b>Ready when you are</b>${voiceReady ? "Press <b>Voice test</b> to talk out loud with your microphone, or <b>Typed test</b> to chat in text (no sound)." : "Press Typed test. The agent speaks first, the way it would on a real call."}</div></div>
-          <div class="chips" id="t-chips">${quick.map(([q, l]) => `<button class="chip" lang="${l}" data-q="${esc(q)}">${esc(q)}</button>`).join("")}</div>
+      <div class="sim"><section class="panel sim-chat"><div class="body" id="t-body"><div class="empty sim-start"><b>Ready when you are</b>${voiceReady ? "Talk out loud with your microphone, or chat in text (no sound). The agent speaks first, the way it would on a real call." : "Voice is off on this server (no Sarvam key found), so you can test in text. The agent speaks first."}
+          <div class="sim-start-btns">${voiceReady ? `<button type="button" class="btn primary" data-go="voice">${icon("mic")}Start voice call</button>` : ""}<button type="button" class="btn ${voiceReady ? "" : "primary"}" data-go="text">${icon("chat")}Typed test</button></div></div></div>
+          <div class="chips" id="t-chips" aria-label="Quick replies">${chipsFor(agentId)}</div>
           <form id="t-form"><input type="text" id="t-input" placeholder="Reply as the customer…" autocomplete="off" disabled aria-label="Your reply"><button class="btn primary" id="t-send" disabled>Send</button>
           <button type="button" class="btn danger" id="t-end" disabled aria-label="End call">${icon("end")}<span class="hide-mobile">End</span></button></form></section>
         <aside class="panel"><div class="panel-body">
@@ -1128,7 +1134,10 @@
     };
     const send = (text) => { if (!sim || !text.trim()) return; sim.send(text.trim()); draw(true); };
     $("#t-form").onsubmit = (e) => { e.preventDefault(); send($("#t-input").value); $("#t-input").value = ""; };
-    $$("[data-q]").forEach((c) => (c.onclick = () => { if (!sim) $("#t-start").click(); setTimeout(() => send(c.dataset.q), sim ? 0 : 900); }));
+    const bindChips = () => $$("#t-chips [data-q]").forEach((c) => (c.onclick = () => { if (!sim) $("#t-start").click(); setTimeout(() => send(c.dataset.q), sim ? 0 : 900); }));
+    bindChips();
+    $("#t-agent").addEventListener("change", () => { $("#t-chips").innerHTML = chipsFor(+$("#t-agent").value); bindChips(); });
+    $("#t-body").addEventListener("click", (e) => { const b = e.target.closest("[data-go]"); if (b) $(b.dataset.go === "voice" ? "#t-voice" : "#t-start").click(); });
     $("#t-end").onclick = () => sim && sim.hangup();
     $("#t-share").onclick = () => shareDialog(+$("#t-agent").value);
     $("#t-voice").onclick = () => voiceTest(+$("#t-agent").value, $("#t-lead").value ? +$("#t-lead").value : null, onEvent, (s) => { sim = s; turns = []; draw(true); enable(true); $("#t-input").disabled = true; $("#t-send").disabled = true; });
