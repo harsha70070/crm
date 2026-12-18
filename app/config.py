@@ -93,8 +93,8 @@ class Settings:
 
     # ---- Call behaviour ----
     max_call_seconds: int = field(default_factory=lambda: _env_int("MAX_CALL_SECONDS", 420))
-    silence_reprompt_seconds: int = field(default_factory=lambda: _env_int("SILENCE_REPROMPT_SECONDS", 7))
-    filler_after_ms: int = field(default_factory=lambda: _env_int("FILLER_AFTER_MS", 900))
+    silence_reprompt_seconds: int = field(default_factory=lambda: _env_int("SILENCE_REPROMPT_SECONDS", 10))
+    filler_after_ms: int = field(default_factory=lambda: _env_int("FILLER_AFTER_MS", 1500))
     redact_pii: bool = field(default_factory=lambda: _env_bool("REDACT_PII", False))
     outbound_webhook_url: str = field(default_factory=lambda: _env("OUTBOUND_WEBHOOK_URL"))
 

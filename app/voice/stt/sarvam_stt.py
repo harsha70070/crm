@@ -39,6 +39,9 @@ def realtime_url(sample_rate: int) -> str:
     return f"{base}/speech-to-text-realtime/ws?{urlencode(q)}"
 
 
+MIN_LANGUAGE_CONFIDENCE = 0.6
+
+
 def parse_message(raw: str | bytes) -> tuple[str, str, str | None] | None:
     """Return (kind, text, locale) for transcript messages, ('error', message, None) for errors, else None.
 
@@ -56,6 +59,9 @@ def parse_message(raw: str | bytes) -> tuple[str, str, str | None] | None:
     if kind in ("transcript.partial", "transcript.final"):
         text = str(data.get("text") or data.get("transcript") or "").strip()
         locale = data.get("language") or data.get("language_code") or msg.get("language")
+        conf = data.get("language_confidence")
+        if isinstance(conf, (int, float)) and conf < MIN_LANGUAGE_CONFIDENCE:
+            locale = None  # unsure which language: keep speaking the current one
         return ("final" if kind.endswith("final") else "partial", text, locale)
     if kind == "error":
         fatal = data.get("is_fatal", True)

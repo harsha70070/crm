@@ -245,7 +245,7 @@
       const l = t.lang && LANG[t.lang] ? t.lang : "en";
       if (t.role === "system") return `<div class="switch ${l}${anim}" lang="${l}">${esc(t.text.replace(/^Language switched to /, "Switched to "))}</div>`;
       const who = t.role === "agent" ? (opts.agentName || "AI agent") : (opts.leadName || "Customer");
-      const lat = opts.showLatency && t.latency_ms ? `<span class="lat">replied in ${t.latency_ms} ms</span>` : "";
+      const lat = opts.showLatency && t.latency_ms ? `<span class="lat">replied in ${t.latency_ms} ms${t.brain_ms ? ` (AI brain ${t.brain_ms} ms, voice ${Math.max(0, t.latency_ms - t.brain_ms)} ms)` : ""}</span>` : "";
       return `<div class="turn ${t.role} ${l} ${t.interrupted ? "interrupted" : ""}${anim}"><div class="who"><b>${esc(who)}</b><span class="native" lang="${l}">${esc(LANG[l].native)}</span>${lat}</div>
         <div class="txt" lang="${l}">${esc(t.text)}</div></div>`;
     }).join("")}</div>`;

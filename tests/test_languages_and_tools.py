@@ -91,3 +91,19 @@ def test_real_estate_agent_tools_and_opening():
     assert "site_visit" in sched["parameters"]["properties"]["type"]["enum"]
     for lang, line in REAL_ESTATE_AGENT["opening_lines"].items():
         assert opening_discloses_ai(line), lang
+
+
+def test_short_english_does_not_pull_out_of_indian_language():
+    from app.voice.languages import LanguageTracker
+    t = LanguageTracker(current="kn", allowed=["en", "hi", "te", "kn"])
+    assert t.update("OK fine", "en").lang == "kn"            # code-mixed filler words
+    assert t.update("ಹೌದು, site visit ಬೇಕು", "kn").lang == "kn"
+    assert t.update("Can we please talk in English now", "en").lang == "en"  # explicit / full sentence
+
+
+def test_low_confidence_language_ignored():
+    import json
+
+    from app.voice.stt.sarvam_stt import parse_message
+    assert parse_message(json.dumps({"type": "transcript.final", "text": "ok", "language": "en-IN", "language_confidence": 0.4}))[2] is None
+    assert parse_message(json.dumps({"type": "transcript.final", "text": "ಹೌದು", "language": "kn-IN", "language_confidence": 0.95}))[2] == "kn-IN"

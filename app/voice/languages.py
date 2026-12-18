@@ -154,6 +154,10 @@ def _meaningful_word_count(text: str) -> int:
     return sum(1 for w in words if w not in _NEUTRAL_WORDS)
 
 
+def script_lang_is_indic(text: str) -> bool:
+    return any("\u0900" <= ch <= "\u0dff" for ch in text)
+
+
 @dataclass
 class LanguageDecision:
     lang: str
@@ -191,7 +195,17 @@ class LanguageTracker:
             if _meaningful_word_count(text) >= 1:
                 return self._set(script_lang, before, "script")
 
-        # Latin text tagged by Azure as another language (e.g. romanised Hindi) or vice versa.
+        # Indian callers mix English words into Hindi/Telugu/Kannada ("OK, site visit fine"). Leaving an Indian
+        # language for English therefore needs a real English sentence (4+ words) or the same evidence twice.
+        if candidate == "en" and self.current != "en":
+            if _latin_word_count(text) >= 4 and not script_lang_is_indic(text):
+                return self._set("en", before, "speech language-id")
+            if self._pending == "en":
+                return self._set("en", before, "repeated English replies")
+            self._pending = "en"
+            return LanguageDecision(self.current, False, "waiting for more evidence")
+
+        # Latin text tagged by the speech service as another language (e.g. romanised Hindi).
         if _meaningful_word_count(text) >= self.min_words_to_switch:
             return self._set(candidate, before, "speech language-id")
 

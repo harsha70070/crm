@@ -62,7 +62,16 @@ class Transport:
 @dataclass
 class TurnTiming:
     user_end: float = 0.0
+    first_text: float | None = None
     first_audio: float | None = None
+
+
+def _loud(pcm16: bytes, threshold: float = 600.0) -> bool:
+    """Rough voice-activity check on 16-bit PCM (RMS above background noise)."""
+    import numpy as np
+
+    a = np.frombuffer(pcm16[: len(pcm16) // 2 * 2], dtype=np.int16).astype(np.float32)
+    return bool(a.size) and float(np.sqrt(np.mean(a * a))) > threshold
 
 
 @dataclass
@@ -202,6 +211,9 @@ class CallSession:
     def on_audio(self, pcm16: bytes) -> None:
         if self.stt and not self.ended:
             self.stt.push(pcm16)
+            # The caller is talking even if the speech service hasn't sent words yet: don't ask "are you there?"
+            if len(pcm16) >= 320 and not self.is_speaking and _loud(pcm16):
+                self._last_activity = time.monotonic()
 
     async def _on_partial(self, text: str, lang: str | None) -> None:
         self._last_activity = time.monotonic()
@@ -301,6 +313,8 @@ class CallSession:
                 tool_calls: list[dict] = []
                 async for ev in self.llm.stream(system, self.messages, tools_for(self.agent), self.llm_context):
                     if ev["type"] == "text":
+                        if self._timing.first_text is None:
+                            self._timing.first_text = time.monotonic()
                         if not filler_task.done():
                             filler_task.cancel()
                         buf += ev["text"]
@@ -375,8 +389,8 @@ class CallSession:
             buf = buf[m.end():]
             if sent:
                 out.append(sent)
-        # very long clause without punctuation: cut at a comma so TTS can start
-        if len(buf) > 120 and ", " in buf:
+        # long clause without a full stop: cut at a comma so the voice can start sooner
+        if len(buf) > 70 and ", " in buf:
             idx = buf.rfind(", ")
             out.append(buf[: idx + 1].strip())
             buf = buf[idx + 2:]
@@ -457,9 +471,12 @@ class CallSession:
             self._timing.first_audio = time.monotonic()
             ms = int((self._timing.first_audio - self._timing.user_end) * 1000)
             self.latencies.append(ms)
+            brain_ms = int((self._timing.first_text - self._timing.user_end) * 1000) if self._timing.first_text else None
             for t in reversed(self.transcript):
                 if t["role"] == "agent":
                     t["latency_ms"] = ms
+                    if brain_ms is not None:
+                        t["brain_ms"] = brain_ms  # caller stopped -> first words from the AI brain
                     break
             bus.publish({"type": "latency", "call_id": self.call_id, "ms": ms})
 
