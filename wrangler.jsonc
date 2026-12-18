@@ -2,7 +2,7 @@
 // it builds ./Dockerfile into a container image and rolls it out, then publishes the Worker.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "vaani-crm",
+  "name": "nestweb-crm",
   "main": "cloudflare/worker.ts",
   "compatibility_date": "2026-12-01",
   "observability": { "enabled": true },
@@ -12,16 +12,16 @@
 
   "containers": [
     {
-      "class_name": "VaaniApp",
+      "class_name": "NestWebApp",
       "image": "./Dockerfile",
       "instance_type": "basic",   // 1 GiB RAM, 1/4 vCPU: enough for several calls at once
       "max_instances": 3          // one live instance + room for a settings change or rolling update
     }
   ],
   "durable_objects": {
-    "bindings": [{ "name": "APP", "class_name": "VaaniApp" }]
+    "bindings": [{ "name": "APP", "class_name": "NestWebApp" }]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["VaaniApp"] }],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["NestWebApp"] }],
 
   // Non-secret settings (secrets such as SARVAM_API_KEY, ADMIN_TOKEN, DATABASE_URL go in the dashboard).
   "vars": {

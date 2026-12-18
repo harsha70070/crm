@@ -1,4 +1,4 @@
-"""Vaani CRM - AI voice calling agent + CRM.
+"""NestWeb CRM - AI voice calling agent + CRM.
 
 Run:  uvicorn app.main:app --reload     then open http://localhost:8000
 """
@@ -21,7 +21,7 @@ from app.dialer import get_dialer, recover_stale_calls
 from app.events import bus
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-log = logging.getLogger("vaani")
+log = logging.getLogger("nestweb")
 STATIC = Path(__file__).resolve().parent.parent / "static"
 
 

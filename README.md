@@ -1,4 +1,4 @@
-# Vaani CRM: AI calling agent + CRM (English, Hindi, Telugu, Kannada)
+# NestWeb CRM: AI calling agent + CRM (English, Hindi, Telugu, Kannada)
 
 An AI voice agent that phones your leads, talks naturally, **switches language automatically
 when the customer does**, qualifies them, books demos or callbacks, and writes everything into a
@@ -30,7 +30,7 @@ Customer phone ──► Exotel (Voicebot WebSocket, 8 kHz audio)
 ## Quick start (5 minutes, no keys)
 
 ```bash
-cd vaani-crm
+cd nestweb-crm
 python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 cp .env.example .env

@@ -1,6 +1,6 @@
 {
-  "name": "Vaani CRM",
-  "short_name": "Vaani",
+  "name": "NestWeb CRM",
+  "short_name": "NestWeb CRM",
   "description": "AI calling agent and CRM in English, Hindi, Telugu and Kannada",
   "start_url": "/",
   "scope": "/",

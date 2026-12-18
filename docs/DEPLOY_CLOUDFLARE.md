@@ -14,20 +14,20 @@ phone / browser ──► Cloudflare Worker (cloudflare/worker.ts) ──► Con
 - **Container** (Cloudflare Containers): runs the same Python server as on a laptop. One shared instance, so live
   dashboards and calls see the same server. It sleeps after 30 idle minutes; the next visit wakes it (about 10-20 s).
 - **Database**: the container's disk is wiped when it sleeps, so data lives in **Neon Postgres** (free tier).
-- **Settings and keys**: Cloudflare dashboard → the `vaani-crm` Worker → **Settings → Variables and Secrets**.
+- **Settings and keys**: Cloudflare dashboard → the `nestweb-crm` Worker → **Settings → Variables and Secrets**.
   Every text variable/secret reaches the app as an environment variable, exactly like a `.env` line.
   Changing one starts a fresh container with the new values on the next request.
 - Needs the **Workers Paid** plan ($5/month), which includes container usage for normal test traffic.
 
 ## One-time setup (all from a phone browser)
 
-1. **Database (Neon, free)**: neon.tech → sign up → New project `vaani` (region closest to India) →
+1. **Database (Neon, free)**: neon.tech → sign up → New project `nestweb` (region closest to India) →
    **Connect** → copy the connection string (`postgresql://...neon.tech/neondb?sslmode=require...`).
 2. **Cloudflare plan**: dash.cloudflare.com → Workers & Pages → **Plans** → Workers Paid.
-3. **Connect the repo**: Workers & Pages → **Create** → **Import a repository** → GitHub → `arun-arudra/vaani-crm`.
-   Project name `vaani-crm`, deploy command `npx wrangler deploy` (default), root directory `/`. Save and deploy.
+3. **Connect the repo**: Workers & Pages → **Create** → **Import a repository** → GitHub → `arun-arudra/nestweb-crm`.
+   Project name `nestweb-crm`, deploy command `npx wrangler deploy` (default), root directory `/`. Save and deploy.
    The first build takes 5-10 minutes (it builds the Docker image).
-4. **Secrets**: open the `vaani-crm` Worker → Settings → Variables and Secrets → **Add**, type **Secret**:
+4. **Secrets**: open the `nestweb-crm` Worker → Settings → Variables and Secrets → **Add**, type **Secret**:
 
    | Name | Value |
    |---|---|
@@ -51,7 +51,7 @@ AI agents → **Real estate: site visit booking** → **Share link**. The addres
 
 ## Troubleshooting
 
-- **Build fails**: Workers & Pages → vaani-crm → Deployments → open the build log.
+- **Build fails**: Workers & Pages → nestweb-crm → Deployments → open the build log.
 - **Page slow the first time**: the container was asleep; wait 10-20 seconds.
 - **"Voice calls aren't switched on yet"**: `SARVAM_API_KEY` is missing or misspelled.
 - **Data disappears after a while**: `DATABASE_URL` is not set, so the app fell back to a temporary SQLite file.

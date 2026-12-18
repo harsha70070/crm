@@ -36,9 +36,9 @@ def _env_bool(name: str, default: bool) -> bool:
 @dataclass
 class Settings:
     # ---- App ----
-    app_name: str = field(default_factory=lambda: _env("APP_NAME", "Vaani CRM"))
+    app_name: str = field(default_factory=lambda: _env("APP_NAME", "NestWeb CRM"))
     public_base_url: str = field(default_factory=lambda: _env("PUBLIC_BASE_URL", "http://localhost:8000"))
-    database_url: str = field(default_factory=lambda: _env("DATABASE_URL", "sqlite:///./vaani.db"))
+    database_url: str = field(default_factory=lambda: _env("DATABASE_URL", "sqlite:///./nestweb.db"))
     admin_token: str = field(default_factory=lambda: _env("ADMIN_TOKEN"))  # empty = no auth (local dev only!)
     seed_demo_data: bool = field(default_factory=lambda: _env_bool("SEED_DEMO_DATA", True))
     timezone: str = field(default_factory=lambda: _env("TIMEZONE", "Asia/Kolkata"))

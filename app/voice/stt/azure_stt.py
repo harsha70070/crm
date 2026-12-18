@@ -12,7 +12,7 @@ from app.config import settings
 from app.voice.languages import LANGUAGES, locale_to_lang
 from app.voice.stt.base import TranscriptCallback
 
-log = logging.getLogger("vaani.stt.azure")
+log = logging.getLogger("nestweb.stt.azure")
 
 
 class AzureSTTStream:

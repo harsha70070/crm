@@ -5,7 +5,7 @@ You need two things from Azure: **AI Speech** (listening + speaking) and, option
 
 ## 1. Create an Azure account
 1. Go to https://azure.microsoft.com/free and sign up (card needed for verification).
-2. In the portal, create a **Resource group**, e.g. `vaani-rg`, region **Central India**.
+2. In the portal, create a **Resource group**, e.g. `nestweb-rg`, region **Central India**.
 
 ## 2. Azure AI Speech
 1. Portal → *Create a resource* → search **Speech** → *Create*.

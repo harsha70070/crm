@@ -19,7 +19,7 @@ from app.telephony.base import load_call_context
 from app.voice.audio import pcm16_to_ulaw, ulaw_to_pcm16
 from app.voice.session import CallSession, Transport
 
-log = logging.getLogger("vaani.twilio")
+log = logging.getLogger("nestweb.twilio")
 API = "https://api.twilio.com/2010-04-01/Accounts/{sid}"
 
 

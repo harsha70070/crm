@@ -1,5 +1,5 @@
 /**
- * Cloudflare entry point for Vaani CRM.
+ * Cloudflare entry point for NestWeb CRM.
  *
  * The app itself is the Python server in this repo (FastAPI: dashboard, API, voice calls over WebSockets).
  * Cloudflare runs it as a Container built from ../Dockerfile, and this small Worker sends every request
@@ -10,9 +10,9 @@
  */
 import { Container } from "@cloudflare/containers";
 
-type Env = { APP: DurableObjectNamespace<VaaniApp> } & Record<string, unknown>;
+type Env = { APP: DurableObjectNamespace<NestWebApp> } & Record<string, unknown>;
 
-export class VaaniApp extends Container {
+export class NestWebApp extends Container {
   defaultPort = 8000;      // uvicorn port inside the container
   sleepAfter = "30m";      // stop after 30 idle minutes (WebSocket audio counts as activity)
   enableInternet = true;   // needs Sarvam / LLM / database / phone provider APIs

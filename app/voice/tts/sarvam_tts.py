@@ -23,7 +23,7 @@ from app.config import settings
 from app.voice.audio import chunk, resample_pcm16
 from app.voice.languages import LANGUAGES
 
-log = logging.getLogger("vaani.tts.sarvam")
+log = logging.getLogger("nestweb.tts.sarvam")
 REST_RATES = (8000, 16000, 22050, 24000, 32000, 44100, 48000)
 
 

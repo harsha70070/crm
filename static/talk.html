@@ -110,7 +110,7 @@
       <h2 id="thanks">Thanks for talking with us</h2><p id="donep">The call has ended. Our team will follow up if you asked them to.</p>
       <button class="go" id="again" type="button">Call again</button></div>
   </section>
-  <footer>Powered by Vaani CRM</footer>
+  <footer>Powered by NestWeb CRM</footer>
 </main>
 <script>
 (() => {
@@ -136,7 +136,7 @@
   }).catch(() => { err("This link isn't active. Ask the company that shared it for a new link."); $("#go").disabled = true; });
 
   const f = $("#form");
-  f.name.value = tryStore("vaani-talk-name") || ""; f.phone.value = tryStore("vaani-talk-phone") || "";
+  f.name.value = tryStore("nestweb-talk-name") || ""; f.phone.value = tryStore("nestweb-talk-phone") || "";
   let call = null, timerId = 0, raf = 0, partialEl = null;
 
   f.onsubmit = async (e) => {
@@ -147,7 +147,7 @@
     if (!phone) { err("Please enter a valid 10-digit mobile number."); f.phone.focus(); return; }
     if (!window.isSecureContext) { err("This page must be opened over https:// to use the microphone."); return; }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { err("This browser can't use the microphone. Try Chrome, Safari, Edge or Firefox."); return; }
-    tryStore("vaani-talk-name", name); tryStore("vaani-talk-phone", f.phone.value);
+    tryStore("nestweb-talk-name", name); tryStore("nestweb-talk-phone", f.phone.value);
     $("#go").disabled = true;
     try { await start(name, phone, f.callback.checked); } catch (ex) { err(ex.message || "Couldn't start the call."); show("intro"); }
     $("#go").disabled = !info.voice_ready;

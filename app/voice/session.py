@@ -33,7 +33,7 @@ from app.voice.phrases import default_opening, phrase
 from app.voice.prompts import build_system_prompt
 from app.voice.tools import parse_when, tools_for
 
-log = logging.getLogger("vaani.session")
+log = logging.getLogger("nestweb.session")
 
 ACTIVE_SESSIONS: dict[int, "CallSession"] = {}
 

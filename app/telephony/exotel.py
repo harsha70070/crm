@@ -26,7 +26,7 @@ from app.telephony.base import load_call_context, set_call_status
 from app.voice.audio import pcm16_to_ulaw, ulaw_to_pcm16
 from app.voice.session import CallSession, Transport
 
-log = logging.getLogger("vaani.exotel")
+log = logging.getLogger("nestweb.exotel")
 
 TRANSFER_REQUESTS: set[str] = set()  # provider call ids that asked for a human
 

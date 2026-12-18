@@ -1,7 +1,7 @@
 {
-  "name": "vaani-crm",
+  "name": "nestweb-crm",
   "private": true,
-  "description": "Cloudflare deploy wrapper for the Vaani CRM Python app (see cloudflare/worker.ts)",
+  "description": "Cloudflare deploy wrapper for the NestWeb CRM Python app (see cloudflare/worker.ts)",
   "scripts": {
     "deploy": "wrangler deploy"
   },

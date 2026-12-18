@@ -10,7 +10,7 @@ import httpx
 from app.config import settings
 from app.voice.llm.base import parse_json_loose
 
-log = logging.getLogger("vaani.llm.openai")
+log = logging.getLogger("nestweb.llm.openai")
 
 
 def to_openai_messages(system: str, messages: list[dict]) -> list[dict]:

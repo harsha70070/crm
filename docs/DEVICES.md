@@ -1,4 +1,4 @@
-# Use Vaani CRM on any device
+# Use NestWeb CRM on any device
 
 The dashboard is one responsive web app: the same address works on Android phones (Pixel, Samsung,
 OnePlus…), iPhones, iPads and Android tablets, Windows laptops, Macs and Linux, in any modern browser.
@@ -55,7 +55,7 @@ It then opens full-screen without browser bars, with a black status bar matching
 - `tzdata` is included in requirements.txt so Indian time (Asia/Kolkata) works on Windows.
 - Azure Speech SDK supports Windows 10/11 (x64, ARM64), macOS 10.14+ (Intel and Apple Silicon) and Ubuntu/Debian.
   On Windows, install the Microsoft Visual C++ Redistributable if the SDK fails to load.
-- The app stores data in a single SQLite file (`vaani.db`); copy it to back up.
+- The app stores data in a single SQLite file (`nestweb.db`); copy it to back up.
 
 ## If something looks wrong
 

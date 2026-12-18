@@ -1,5 +1,5 @@
 services:
-  vaani:
+  nestweb:
     build: .
     ports:
       - "8000:8000"
@@ -7,5 +7,5 @@ services:
     volumes:
       - ./data:/app/data
     environment:
-      DATABASE_URL: sqlite:////app/data/vaani.db
+      DATABASE_URL: sqlite:////app/data/nestweb.db
     restart: unless-stopped

@@ -104,7 +104,7 @@
         { name: "_rels/.rels", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>` },
         { name: "docProps/core.xml", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>Vaani CRM export</dc:title><dc:creator>Vaani CRM</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${new Date().toISOString().replace(/\.\d+Z$/, "Z")}</dcterms:created></cp:coreProperties>` },
+<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>NestWeb CRM export</dc:title><dc:creator>NestWeb CRM</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${new Date().toISOString().replace(/\.\d+Z$/, "Z")}</dcterms:created></cp:coreProperties>` },
         { name: "xl/workbook.xml", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView/></bookViews><sheets>${names.map((n, i) => `<sheet name="${xesc(n)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets></workbook>` },
         { name: "xl/_rels/workbook.xml.rels", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -200,7 +200,7 @@
   }
   async function salesDeck(d) {
     const PptxGenJS = await loadPptx();
-    const p = new PptxGenJS(); p.layout = "LAYOUT_WIDE"; p.author = "Vaani CRM"; p.company = d.company; p.title = "AI calling results";
+    const p = new PptxGenJS(); p.layout = "LAYOUT_WIDE"; p.author = "NestWeb CRM"; p.company = d.company; p.title = "AI calling results";
     const { res, ov } = d; const B = res.buckets;
     const C = { ink: "1B1E29", muted: "5E6578", line: "E3E6EE", soft: "F4F5F8", brand: "4A3AD0" };
     const TONE = { callback: "C98A00", interested: "128A55", maybe: "4A3AD0", not_interested: "C0352B", unreached: "9AA1B4" };
@@ -377,7 +377,7 @@
       const x = b.dataset.x;
       if (x === "list-xlsx") go(b, "List", () => exportPeople(cb, "xlsx", filter));
       if (x === "list-csv") go(b, "List", () => exportPeople(cb, "csv", filter));
-      if (x === "all-xlsx") go(b, "Workbook", async () => XP.save(`vaani-crm-export-${XP.stamp()}.xlsx`, fullWorkbook(await gatherAll())));
+      if (x === "all-xlsx") go(b, "Workbook", async () => XP.save(`nestweb-crm-export-${XP.stamp()}.xlsx`, fullWorkbook(await gatherAll())));
       if (x === "all-csv") go(b, "Results", () => exportPeople("", "csv"));
       if (x === "pptx") go(b, "Presentation", async () => XP.save(`ai-calling-results-${XP.stamp()}.pptx`, await salesDeck(await gatherAll())));
     }));

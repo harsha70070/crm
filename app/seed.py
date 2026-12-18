@@ -13,12 +13,12 @@ from app.models import Agent, Call, Campaign, CampaignLead, Lead, utcnow
 DEMO_AGENT = dict(
     name="Sales Qualifier (EN/HI/TE/KN)",
     persona_name="Priya",
-    company_name="Vaani Demo Co.",
+    company_name="NestWeb Demo Co.",
     voice_gender="female",
     goal="Find out if the business owner needs help getting more customers, qualify them "
          "(business, city, need, budget, timeline) and book a free 15-minute demo with a specialist.",
     business_context=(
-        "Vaani Demo Co. (fictional) offers a WhatsApp + Google listing marketing package for small businesses.\n"
+        "NestWeb Demo Co. (fictional) offers a WhatsApp + Google listing marketing package for small businesses.\n"
         "- Starter plan: Rs 4,999/month. Growth plan: Rs 9,999/month. No setup fee.\n"
         "- Results usually visible in 3-4 weeks. Cancel any month.\n"
         "- Works for shops, clinics, restaurants, salons, coaching centres.\n"

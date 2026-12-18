@@ -23,7 +23,7 @@ def _secret() -> bytes:
     if settings.share_secret:
         return settings.share_secret.encode()
     if settings.admin_token:  # stable across restarts on hosts with a temporary disk (Cloudflare, Render...)
-        return hashlib.sha256(b"vaani-share:" + settings.admin_token.encode()).hexdigest().encode()
+        return hashlib.sha256(b"nestweb-share:" + settings.admin_token.encode()).hexdigest().encode()
     if _cached is None:
         try:
             _cached = _SECRET_FILE.read_bytes().strip()

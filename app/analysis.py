@@ -14,7 +14,7 @@ from app.models import Agent, Call, Lead, Task, utcnow
 from app.voice.llm.base import create_llm
 from app.voice.prompts import ANALYSIS_SYSTEM, build_analysis_prompt
 
-log = logging.getLogger("vaani.analysis")
+log = logging.getLogger("nestweb.analysis")
 
 # Rough all-in cost per connected minute (telephony + STT + TTS + LLM). Tune with your real rates.
 COST_PER_MIN_INR = float(__import__("os").environ.get("COST_PER_MIN_INR", "2.5"))

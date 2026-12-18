@@ -18,7 +18,7 @@ from app.config import settings
 from app.voice.languages import locale_to_lang
 from app.voice.stt.base import TranscriptCallback
 
-log = logging.getLogger("vaani.stt.sarvam")
+log = logging.getLogger("nestweb.stt.sarvam")
 
 CHUNK_MS = 100  # Sarvam recommends ~100 ms frames and rejects frames over 500 ms
 

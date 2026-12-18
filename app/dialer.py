@@ -13,7 +13,7 @@ from app.events import bus
 from app.models import Agent, Call, Campaign, CampaignLead, Lead, utcnow
 from app.telephony.base import create_call, get_provider, set_call_status
 
-log = logging.getLogger("vaani.dialer")
+log = logging.getLogger("nestweb.dialer")
 
 ACTIVE_STATUSES = ("queued", "ringing", "in_progress")
 RETRY_OUTCOMES = {"no_answer", "voicemail", "failed", ""}

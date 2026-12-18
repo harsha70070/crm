@@ -1,4 +1,4 @@
-/* Vaani CRM - dashboard UI (vanilla JS, hash routing). Talks to the Python API, or to the
+/* NestWeb CRM - dashboard UI (vanilla JS, hash routing). Talks to the Python API, or to the
  * in-browser demo backend when no server is reachable. */
 (function () {
   "use strict";
@@ -59,7 +59,7 @@
   }
 
   // ------------------------------------------------------------------ theme (dark default = brand black; brand colours overridable)
-  const THEME_KEY = "vaani-theme";
+  const THEME_KEY = "nestweb-theme";
   const PRESETS = [
     { name: "Violet", brand: "#8b7cf6", brand2: "#22d3ee" }, { name: "Electric blue", brand: "#3b82f6", brand2: "#22d3ee" },
     { name: "Emerald", brand: "#10b981", brand2: "#a3e635" }, { name: "Sunset", brand: "#f97316", brand2: "#facc15" },
@@ -115,18 +115,18 @@
   const API = {
     mode: "server", health: null, token: "",
     async init() {
-      try { this.token = localStorage.getItem("vaani-token") || ""; } catch (e) { /* storage blocked */ }
+      try { this.token = localStorage.getItem("nestweb-token") || ""; } catch (e) { /* storage blocked */ }
       try {
         const r = await fetch("/api/health", { headers: { Accept: "application/json" } });
         const ct = r.headers.get("content-type") || "";
         if (r.ok && ct.includes("json")) { this.health = await r.json(); this.mode = "server"; return; }
       } catch (e) { /* no server */ }
       this.mode = "demo";
-      this.health = await window.VaaniDemo.handle("GET", "/api/health");
+      this.health = await window.NestWebDemo.handle("GET", "/api/health");
     },
     async req(method, path, body) {
       if (this.mode === "demo") {
-        try { return await window.VaaniDemo.handle(method, path, body); } catch (e) { throw new Error(e.message); }
+        try { return await window.NestWebDemo.handle(method, path, body); } catch (e) { throw new Error(e.message); }
       }
       const r = await fetch(path, { method, headers: { "Content-Type": "application/json", ...(this.token ? { Authorization: "Bearer " + this.token } : {}) },
         body: body !== undefined ? JSON.stringify(body) : undefined });
@@ -144,7 +144,7 @@
     },
     wsUrl(path) { return (location.protocol === "https:" ? "wss://" : "ws://") + location.host + path + (path.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(this.token); },
     subscribe(fn) {
-      if (this.mode === "demo") return window.VaaniDemo.subscribe(fn);
+      if (this.mode === "demo") return window.NestWebDemo.subscribe(fn);
       let ws, stopped = false;
       const connect = () => {
         ws = new WebSocket(this.wsUrl("/ws/live"));
@@ -154,7 +154,7 @@
       connect(); return () => { stopped = true; ws && ws.close(); };
     },
     simulator(agentId, leadId, onEvent) {
-      if (this.mode === "demo") return window.VaaniDemo.openSimulator(agentId, leadId, onEvent);
+      if (this.mode === "demo") return window.NestWebDemo.openSimulator(agentId, leadId, onEvent);
       const ws = new WebSocket(this.wsUrl(`/ws/simulator?agent_id=${agentId}` + (leadId ? `&lead_id=${leadId}` : "")));
       ws.onmessage = (m) => onEvent(JSON.parse(m.data));
       ws.onclose = () => onEvent({ type: "hangup" });
@@ -170,7 +170,7 @@
     ov.innerHTML = `<form class="modal"><h2>Sign in</h2><p class="muted small">This server is protected. Enter the admin token (ADMIN_TOKEN from the server's .env).</p>
       <label class="f"><span>Admin token</span><input type="text" name="t" required autocomplete="off"></label><button class="btn primary">Continue</button></form>`;
     document.body.appendChild(ov);
-    $("form", ov).onsubmit = (e) => { e.preventDefault(); API.token = e.target.t.value.trim(); try { localStorage.setItem("vaani-token", API.token); } catch (err) { /* ignore */ }
+    $("form", ov).onsubmit = (e) => { e.preventDefault(); API.token = e.target.t.value.trim(); try { localStorage.setItem("nestweb-token", API.token); } catch (err) { /* ignore */ }
       ov.remove(); tokenAsked = false; route(); };
   }
 
@@ -228,9 +228,9 @@
   }
   window.addEventListener("hashchange", route);
 
-  const bannerHidden = () => { try { return sessionStorage.getItem("vaani-banner") === "hide"; } catch (e) { return false; } };
+  const bannerHidden = () => { try { return sessionStorage.getItem("nestweb-banner") === "hide"; } catch (e) { return false; } };
   document.addEventListener("click", (e) => { const x = e.target.closest && e.target.closest(".banner .x"); if (!x) return;
-    try { sessionStorage.setItem("vaani-banner", "hide"); } catch (err) { /* ignore */ } x.closest(".banner").remove(); });
+    try { sessionStorage.setItem("nestweb-banner", "hide"); } catch (err) { /* ignore */ } x.closest(".banner").remove(); });
   const demoBanner = () => (API.mode === "demo" || API.health.demo_mode) && !bannerHidden()
     ? `<div class="banner" role="note"><div><b>Demo mode.</b> Calls go to simulated customers, so no real number is dialled. ${API.mode === "demo"
       ? "This preview runs entirely in your browser."
@@ -425,11 +425,11 @@
         <section class="rp-s"><h2>Not interested <span class="num">(${B.not_interested.count})</span> and not reached <span class="num">(${B.unreached.count})</span></h2>
           ${tbl("not_interested", [["Person", nm], ["Language", lg], ["Reason", (it) => esc(OUTCOME_LABEL[it.outcome] || it.outcome)], ["Last call", (it) => esc(fmtDate(it.when))]])}
           ${B.unreached.count ? tbl("unreached", [["Person", nm], ["Result", (it) => esc(OUTCOME_LABEL[it.outcome] || it.outcome)], ["Tries", (it) => it.attempts], ["Last try", (it) => esc(fmtDate(it.when))]]) : ""}</section>
-        <footer class="rp-foot small muted">Prepared with Vaani CRM. Conclusions are written by the AI after each call; open a call in the app to read the full conversation.</footer>
+        <footer class="rp-foot small muted">Prepared with NestWeb CRM. Conclusions are written by the AI after each call; open a call in the app to read the full conversation.</footer>
       </article>`;
     $("#rp-print").onclick = () => { try { window.print(); } catch (e) { toast("Printing isn't allowed here. Download the PowerPoint and save it as PDF.", true); } };
     $("#rp-pptx").onclick = (e) => runExport(e.currentTarget, "pptx", "Presentation", async () => XP.save(`ai-calling-results-${XP.stamp()}.pptx`, await salesDeck(d)));
-    $("#rp-xlsx").onclick = (e) => runExport(e.currentTarget, "xlsx", "Workbook", async () => XP.save(`vaani-crm-export-${XP.stamp()}.xlsx`, fullWorkbook(d)));
+    $("#rp-xlsx").onclick = (e) => runExport(e.currentTarget, "xlsx", "Workbook", async () => XP.save(`nestweb-crm-export-${XP.stamp()}.xlsx`, fullWorkbook(d)));
   };
 
   PAGES.results = async (main, bucket, _p, pg) => {
@@ -999,9 +999,9 @@
       ["#sh-wa", "#sh-open"].forEach((s) => { const a = $(s, m.el); a.classList.toggle("disabled", !url); a.setAttribute("aria-disabled", String(!url)); });
       $("#sh-wa", m.el).href = url ? "https://wa.me/?text=" + encodeURIComponent("Talk to our AI assistant by voice, right in your browser (English, हिन्दी, తెలుగు, ಕನ್ನಡ): " + url) : "#";
       $("#sh-open", m.el).href = url || "#";
-      if (url) { try { localStorage.setItem("vaani-share-base", base); } catch (e) { /* ignore */ } }
+      if (url) { try { localStorage.setItem("nestweb-share-base", base); } catch (e) { /* ignore */ } }
     };
-    if (!base0) { try { const saved = localStorage.getItem("vaani-share-base"); if (saved) $("#sh-base", m.el).value = saved; } catch (e) { /* ignore */ } }
+    if (!base0) { try { const saved = localStorage.getItem("nestweb-share-base"); if (saved) $("#sh-base", m.el).value = saved; } catch (e) { /* ignore */ } }
     $("#sh-base", m.el).oninput = upd; upd();
     $("#sh-copy", m.el).onclick = async () => toast((await copyText($("#sh-url", m.el).value)) ? "Link copied" : "Couldn't copy", false);
     ["#sh-wa", "#sh-open"].forEach((s) => ($(s, m.el).onclick = (e) => { if ($(s, m.el).classList.contains("disabled")) e.preventDefault(); }));
@@ -1256,7 +1256,7 @@
     $("#h1").oninput = (e) => { const v = e.target.value.trim(); if (hexOk(v)) setBrand(v); };
     $("#h2").oninput = (e) => { const v = e.target.value.trim(); if (hexOk(v)) setBrand(undefined, v); };
     $("#c-reset").onclick = () => { setTheme({ brand: undefined, brand2: undefined }); route(); };
-    if (browser) $("#reset").onclick = async () => { if (await ask("Reset all demo data in this browser?", "Reset")) { window.VaaniDemo.reset(); toast("Demo data reset"); location.hash = "#dashboard"; route(); } };
+    if (browser) $("#reset").onclick = async () => { if (await ask("Reset all demo data in this browser?", "Reset")) { window.NestWebDemo.reset(); toast("Demo data reset"); location.hash = "#dashboard"; route(); } };
   };
 
   // ------------------------------------------------------------------ command palette (Ctrl/Cmd + K)

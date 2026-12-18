@@ -13,7 +13,7 @@ from xml.sax.saxutils import escape
 from app.config import settings
 from app.voice.languages import LANGUAGES
 
-log = logging.getLogger("vaani.tts.azure")
+log = logging.getLogger("nestweb.tts.azure")
 
 
 class AzureTTS:

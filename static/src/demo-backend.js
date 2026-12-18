@@ -1,4 +1,4 @@
-/* Vaani CRM - in-browser demo backend.
+/* NestWeb CRM - in-browser demo backend.
  * When the page can't reach the Python server (e.g. opened as a standalone file or a
  * hosted preview), this file plays the server's role: the same REST API, a live event
  * feed, the text simulator and a campaign dialer calling simulated customers.
@@ -8,7 +8,7 @@
 (function () {
   "use strict";
   const D = JSON.parse(document.getElementById("demo-data").textContent || "{}");
-  const STORE_KEY = "vaani-demo-v1";
+  const STORE_KEY = "nestweb-demo-v1";
   const LANGS = D.langs || {};
   const P = D.phrases || {};
 
@@ -410,7 +410,7 @@
   const err = (status, detail) => { const e = new Error(detail); e.status = status; throw e; };
 
   const routes = [
-    ["GET", /^\/api\/health$/, () => ({ ok: true, app: "Vaani CRM", demo_browser: true, demo_mode: true, voice_ready: false, auth: false, timezone: "Asia/Kolkata",
+    ["GET", /^\/api\/health$/, () => ({ ok: true, app: "NestWeb CRM", demo_browser: true, demo_mode: true, voice_ready: false, auth: false, timezone: "Asia/Kolkata",
       providers: { stt: "not connected (browser demo)", tts: "browser demo", llm: "built-in demo agent", telephony: "simulated customers" } })],
     ["GET", /^\/api\/analytics\/overview$/, () => {
       const since = Date.now() - 30 * 864e5; const calls = S.calls.filter((c) => Date.parse(c.started_at) >= since && c.direction === "outbound");
@@ -586,6 +586,6 @@
     if (n) save();
   })();
   setInterval(dialerTick, 3000);
-  window.VaaniDemo = { handle, subscribe: (fn) => { listeners.add(fn); return () => listeners.delete(fn); }, openSimulator,
+  window.NestWebDemo = { handle, subscribe: (fn) => { listeners.add(fn); return () => listeners.delete(fn); }, openSimulator,
     reset: () => { try { localStorage.removeItem(STORE_KEY); } catch (e) { /* ignore */ } S = freshState(); save(); } };
 })();

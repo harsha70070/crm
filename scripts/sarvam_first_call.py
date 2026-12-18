@@ -20,7 +20,7 @@ if not key:
     sys.exit("SARVAM_API_KEY is not set. Add it to .env in the project folder.")
 
 client = SarvamAI(api_subscription_key=key)
-text = "నమస్తే! నేను ప్రియ, Vaani Demo Co. నుండి AI అసిస్టెంట్‌ని. మీతో రెండు నిమిషాలు మాట్లాడవచ్చా?"
+text = "నమస్తే! నేను ప్రియ, NestWeb Demo Co. నుండి AI అసిస్టెంట్‌ని. మీతో రెండు నిమిషాలు మాట్లాడవచ్చా?"
 
 response = client.text_to_speech.convert(
     text=text,

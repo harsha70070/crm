@@ -2,7 +2,7 @@
 # Gives an https address, so phones can use the microphone (voice test + share links).
 services:
   - type: web
-    name: vaani-crm
+    name: nestweb-crm
     runtime: docker
     plan: free
     healthCheckPath: /api/health
@@ -15,7 +15,7 @@ services:
         generateValue: true    # keeps share links valid across restarts
       - key: DATABASE_URL
         fromDatabase:
-          name: vaani-db
+          name: nestweb-db
           property: connectionString
       - key: SEED_DEMO_DATA
         value: "1"
@@ -24,5 +24,5 @@ services:
       - key: TIMEZONE
         value: Asia/Kolkata
 databases:
-  - name: vaani-db
+  - name: nestweb-db
     plan: free
