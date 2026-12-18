@@ -329,6 +329,10 @@ class CallSession:
                     break
                 if tool_calls and not round_text.strip():
                     continue  # model used a tool silently; let it speak now
+                if not round_text.strip() and not tool_calls:
+                    log.warning("LLM returned no text on call %s", self.call_id)
+                    await self._emit({"type": "error", "message": "The AI brain returned an empty reply"})
+                    await self._enqueue(phrase("didnt_catch", self.lang))
                 break
         except asyncio.CancelledError:
             if round_text.strip() and self._current_agent_turn is not None:

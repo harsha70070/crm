@@ -85,6 +85,7 @@ def main() -> int:
         wait_up(f"http://127.0.0.1:{APP}/api/health", app)
         health = httpx.get(f"http://127.0.0.1:{APP}/api/health").json()
         print("providers:", health["providers"], "voice_ready:", health["voice_ready"])
+        diag = httpx.get(f"http://127.0.0.1:{APP}/api/diagnostics", timeout=60).json()
         r = asyncio.run(call())
         call_id = next(e["call_id"] for e in r["events"] if e.get("type") == "call_started")
         for _ in range(50):  # wait for the post-call analysis
@@ -97,6 +98,7 @@ def main() -> int:
         ok = True
         said = [e for e in r["events"] if e.get("type") == "transcript"]
         checks = {
+            "Check connections: brain, voice and listening all working": all(diag[k]["ok"] for k in ("llm", "tts", "stt")),
             "health reports sarvam for stt, tts and llm": health["providers"]["stt"] == "sarvam" and health["providers"]["tts"] == "sarvam"
             and health["providers"]["llm"] == "sarvam" and health["voice_ready"],
             "STT asked for auto language at 16 kHz": (seen["stt_query"] or {}).get("language_code") == "auto"
@@ -104,7 +106,7 @@ def main() -> int:
             "agent audio streamed to the caller": r["audio_bytes"] > 16000,
             "TTS requested at 16 kHz with a Sarvam speaker": bool(seen["tts"]) and all(t["speech_sample_rate"] == 16000 and t["speaker"] == "priya" for t in seen["tts"]),
             "TTS switched to Telugu voice language": any(t["language_code"] == "te-IN" for t in seen["tts"]),
-            "LLM called with tools and the Sarvam model": any(l["tools"] > 0 and l["model"] == "sarvam-105b" and l["stream"] for l in seen["llm"]),
+            "LLM called with tools and the Sarvam model": any(l["tools"] > 0 and l["model"] == "sarvam-105b-conversations" and l["stream"] for l in seen["llm"]),
             "customer's Telugu heard": any("తెలుగు" in (e.get("text") or "") for e in said),
             "page told the call ended (hangup event)": any(e.get("type") == "hangup" for e in r["events"]),
             "agent hung up by itself (end_call tool)": detail.get("end_reason") not in ("", None, "tester_hung_up", "max_duration"),

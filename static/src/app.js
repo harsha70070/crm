@@ -1077,9 +1077,9 @@
     main.innerHTML = `<div class="page-head"><div><h1>Test the agent</h1><p>Type as the customer, in any of the four languages, and watch the agent switch. It uses the same engine as real calls${voiceReady ? ", or talk to it out loud with Voice test" : ""}.</p></div>
       <div class="actions test-controls"><select id="t-agent" style="width:auto" aria-label="Agent">${agents.map((a) => `<option value="${a.id}" ${a.id === agentId ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select>
         <select id="t-lead" style="width:auto" aria-label="Pretend to be">${['<option value="">As a new contact</option>'].concat(leads.map((l) => `<option value="${l.id}" ${String(l.id) === leadId ? "selected" : ""}>As ${esc(l.name || l.phone)}${l.preferred_language ? " (" + LANG[l.preferred_language].name + ")" : ""}</option>`)).join("")}</select>
-        <button class="btn primary" id="t-start">${icon("play")}Start test call</button>
-        <button class="btn" id="t-voice" ${voiceReady ? "" : "disabled"} title="${voiceReady ? "Talk using your microphone" : "Needs the server with a Sarvam AI key (or Azure Speech)"}">${icon("mic")}Voice test</button><button class="btn" id="t-share" title="Let anyone test the agent by voice from their own phone or laptop">${icon("users")}Share a test link</button>${voiceReady ? "" : `<span class="voice-hint">Voice test turns on once the server runs with a Sarvam AI key or Azure Speech (see Go live).</span>`}</div></div>
-      <div class="sim"><section class="panel sim-chat"><div class="body" id="t-body"><div class="empty"><b>Ready when you are</b>Press Start test call. The agent speaks first, the way it would on a real call.</div></div>
+        <button class="btn ${voiceReady ? "" : "primary"}" id="t-start" title="Text only: you type, the agent replies in text">${icon("chat")}Typed test</button>
+        <button class="btn ${voiceReady ? "primary" : ""}" id="t-voice" ${voiceReady ? "" : "disabled"} title="${voiceReady ? "Talk using your microphone" : "Needs the server with a Sarvam AI key (or Azure Speech)"}">${icon("mic")}Voice test</button><button class="btn" id="t-share" title="Let anyone test the agent by voice from their own phone or laptop">${icon("users")}Share a test link</button>${voiceReady ? "" : `<span class="voice-hint">Voice test turns on once the server runs with a Sarvam AI key or Azure Speech (see Go live).</span>`}</div></div>
+      <div class="sim"><section class="panel sim-chat"><div class="body" id="t-body"><div class="empty"><b>Ready when you are</b>${voiceReady ? "Press <b>Voice test</b> to talk out loud with your microphone, or <b>Typed test</b> to chat in text (no sound)." : "Press Typed test. The agent speaks first, the way it would on a real call."}</div></div>
           <div class="chips" id="t-chips">${quick.map(([q, l]) => `<button class="chip" lang="${l}" data-q="${esc(q)}">${esc(q)}</button>`).join("")}</div>
           <form id="t-form"><input type="text" id="t-input" placeholder="Reply as the customer…" autocomplete="off" disabled aria-label="Your reply"><button class="btn primary" id="t-send" disabled>Send</button>
           <button type="button" class="btn danger" id="t-end" disabled aria-label="End call">${icon("end")}<span class="hide-mobile">End</span></button></form></section>
@@ -1215,6 +1215,19 @@
   };
 
   // ---------------- go live
+  async function runDiagnostics(btn, out) {
+    btn.disabled = true; const old = btn.innerHTML; btn.innerHTML = '<span class="spin" aria-hidden="true"></span>Checking… (up to 25 s)';
+    out.innerHTML = "";
+    try {
+      const d = await API.get("/api/diagnostics");
+      out.innerHTML = [["AI brain", d.llm], ["Speaking", d.tts], ["Listening", d.stt]].map(([k, r]) =>
+        `<div style="padding:8px 0;border-bottom:1px solid var(--line)"><b style="color:${r.ok ? "var(--good)" : "var(--bad)"}">${r.ok ? "Working" : "Not working"}</b> · ${k} <span class="muted">${r.ms} ms</span>
+          <div class="${r.ok ? "muted" : ""}" style="word-break:break-word">${esc(r.ok ? r.detail : r.error)}</div></div>`).join("")
+        + `<p class="muted">Send a screenshot of this to get help with anything that isn't working.</p>`;
+    } catch (e) { out.textContent = "Check failed: " + e.message; }
+    finally { btn.disabled = false; btn.innerHTML = old; }
+  }
+
   PAGES.setup = async (main) => {
     const h = API.mode === "server" ? await API.get("/api/health") : API.health;
     const p = h.providers; const browser = API.mode === "demo";
@@ -1231,7 +1244,8 @@
       </ol></div></section>
       <div class="stack"><section class="panel"><div class="panel-head"><h2>Connected now</h2></div><div class="panel-body">
         ${[["Listening (speech to text)", p.stt], ["Speaking (text to speech)", p.tts], ["AI brain", p.llm], ["Phone line", p.telephony]].map(([k, v]) =>
-          `<div style="display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)"><span>${k}</span><span class="small" style="color:${ok(v) ? "var(--good)" : "var(--warn)"};text-align:right">${esc(v)}</span></div>`).join("")}</div></section>
+          `<div style="display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)"><span>${k}</span><span class="small" style="color:${ok(v) ? "var(--good)" : "var(--warn)"};text-align:right">${esc(v)}</span></div>`).join("")}
+        ${browser ? "" : `<button class="btn mt" id="diag">${icon("plug")}Check connections</button><div id="diag-out" class="small" aria-live="polite"></div>`}</div></section>
       <section class="panel"><div class="panel-head"><h2>Recommended stack</h2></div><div class="panel-body small">
         <p style="margin-top:0"><b>Sarvam AI</b> for listening and speaking: built in India for Indian languages, detects when the caller switches language, and signs up in minutes with free starter credits.</p>
         <p><b>Claude or Sarvam-105B</b> as the AI brain. Claude follows the sales script most reliably; Sarvam-105B is cheapest and needs no extra account.</p>
@@ -1247,6 +1261,7 @@
         <div class="actions mt"><button class="btn sm" id="c-reset">Reset to default</button></div></div></section>
       ${browser ? `<section class="panel"><div class="panel-body"><button class="btn danger" id="reset">Reset demo data</button><div class="small muted mt">Restores the sample leads and calls in this browser.</div></div></section>` : ""}</div></div>`;
     $$("#appearance .theme-toggle button").forEach((b) => (b.onclick = () => setTheme({ mode: b.dataset.mode })));
+    if ($("#diag")) $("#diag").onclick = () => runDiagnostics($("#diag"), $("#diag-out"));
     applyTheme();
     const setBrand = (b1, b2) => { if (b1 !== undefined) theme.brand = b1; if (b2 !== undefined) theme.brand2 = b2; applyTheme(); saveTheme();
       if (hexOk(theme.brand)) { $("#c1").value = theme.brand; $("#h1").value = theme.brand; } if (hexOk(theme.brand2)) { $("#c2").value = theme.brand2; $("#h2").value = theme.brand2; }
@@ -1276,7 +1291,7 @@
       { group: "Actions", label: "Open the printable report (PDF)", icon: "calls", run: () => (location.hash = "#report") },
       { group: "Actions", label: "Start a new campaign", icon: "megaphone", run: () => (location.hash = "#campaigns-new-1") },
       { group: "Actions", label: "Add a lead", icon: "plus", run: () => { location.hash = "#leads"; setTimeout(() => $("#add") && $("#add").click(), 400); } },
-      { group: "Actions", label: "Start a test call", icon: "chat", run: () => { location.hash = "#test"; setTimeout(() => $("#t-start") && $("#t-start").click(), 500); } },
+      { group: "Actions", label: "Start a typed test call", icon: "chat", run: () => { location.hash = "#test"; setTimeout(() => $("#t-start") && $("#t-start").click(), 500); } },
       { group: "Actions", label: theme.mode === "light" ? "Switch to dark theme" : "Switch to light theme", icon: theme.mode === "light" ? "moon" : "sun", run: toggleMode },
       { group: "Actions", label: "Change brand colours", icon: "palette", run: () => { location.hash = "#setup"; setTimeout(() => $("#appearance") && $("#appearance").scrollIntoView({ behavior: "smooth" }), 500); } },
     ];

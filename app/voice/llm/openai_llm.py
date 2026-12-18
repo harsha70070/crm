@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import logging
 from typing import AsyncIterator
 
@@ -38,6 +39,48 @@ def to_openai_tools(tools: list[dict]) -> list[dict]:
                                               "parameters": t["parameters"]}} for t in tools]
 
 
+THINK_RE = re.compile(r"<think>.*?(</think>|$)", re.S)
+
+
+def strip_think(text: str) -> str:
+    return THINK_RE.sub("", text).strip()
+
+
+class ThinkFilter:
+    """Drops <think>...</think> blocks from streamed text, even when the tags arrive split across chunks."""
+
+    def __init__(self):
+        self.inside = False
+        self.buf = ""
+
+    def feed(self, text: str) -> str:
+        self.buf += text
+        out = ""
+        while self.buf:
+            if self.inside:
+                end = self.buf.find("</think>")
+                if end < 0:
+                    self.buf = self.buf[-8:]
+                    return out
+                self.buf = self.buf[end + 8:]
+                self.inside = False
+            else:
+                start = self.buf.find("<think>")
+                if start < 0:
+                    keep = 0  # hold back a possible partial "<think" at the end
+                    for n in range(min(6, len(self.buf)), 0, -1):
+                        if "<think>".startswith(self.buf[-n:]):
+                            keep = n
+                            break
+                    out += self.buf[:len(self.buf) - keep]
+                    self.buf = self.buf[len(self.buf) - keep:]
+                    return out
+                out += self.buf[:start]
+                self.buf = self.buf[start + 7:]
+                self.inside = True
+        return out
+
+
 class OpenAICompatibleLLM:
     def __init__(self, azure: bool = False, sarvam: bool = False):
         self.azure = azure
@@ -64,6 +107,10 @@ class OpenAICompatibleLLM:
         body = dict(kw)
         if self.model:
             body["model"] = self.model
+        if self.sarvam:
+            # sarvam-105b "thinks" before answering by default; on a phone call that is silence. null turns it off
+            # (the -conversations model never thinks and ignores this).
+            body["reasoning_effort"] = None
         return body
 
     async def stream(self, system: str, messages: list[dict], tools: list[dict],
@@ -75,6 +122,7 @@ class OpenAICompatibleLLM:
             if self.sarvam:
                 body["tool_choice"] = "auto"
         pending: dict[int, dict] = {}
+        think = ThinkFilter()
         async with self.client.stream("POST", self.url, headers=self.headers, json=body) as r:
             if r.status_code >= 400:
                 detail = (await r.aread()).decode(errors="ignore")[:500]
@@ -92,8 +140,10 @@ class OpenAICompatibleLLM:
                 if not chunk.get("choices"):
                     continue
                 delta = chunk["choices"][0].get("delta") or {}
-                if delta.get("content"):
-                    yield {"type": "text", "text": delta["content"]}
+                if delta.get("content"):  # reasoning_content (hidden thinking) is ignored on purpose
+                    text = think.feed(delta["content"])
+                    if text:
+                        yield {"type": "text", "text": text}
                 for tc in delta.get("tool_calls") or []:
                     slot = pending.setdefault(tc.get("index", 0), {"id": "", "name": "", "args": ""})
                     if tc.get("id"):
@@ -119,4 +169,4 @@ class OpenAICompatibleLLM:
             body.pop("response_format")
             r = await self.client.post(self.url, headers=self.headers, json=body)
         r.raise_for_status()
-        return parse_json_loose(r.json()["choices"][0]["message"]["content"] or "")
+        return parse_json_loose(strip_think(r.json()["choices"][0]["message"]["content"] or ""))

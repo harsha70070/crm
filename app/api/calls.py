@@ -220,3 +220,69 @@ def health():
         "auth": bool(settings.admin_token),
         "timezone": settings.timezone,
     }
+
+
+@router.get("/diagnostics")
+async def diagnostics():
+    """Try each provider for real (a 1-sentence AI reply, a short voice clip, opening the listening stream)
+    and report what works, with the provider's own error message when something doesn't."""
+    import asyncio
+    import time as _t
+
+    from app.voice.llm.base import create_llm
+    from app.voice.stt.base import create_stt
+    from app.voice.tts.base import create_tts
+
+    async def timed(coro_fn, limit: float = 25):
+        t0 = _t.monotonic()
+        try:
+            detail = await asyncio.wait_for(coro_fn(), timeout=limit)
+            return {"ok": True, "ms": round((_t.monotonic() - t0) * 1000), "detail": detail}
+        except Exception as e:  # report, don't raise
+            msg = str(e) or e.__class__.__name__
+            if isinstance(e, asyncio.TimeoutError):
+                msg = f"no answer within {limit:.0f} s"
+            return {"ok": False, "ms": round((_t.monotonic() - t0) * 1000), "error": msg[:400]}
+
+    async def llm_check():
+        llm = create_llm()
+        text, tools = "", 0
+        async for ev in llm.stream("You are a friendly assistant on a phone call. Reply in one short sentence.",
+                                   [{"role": "user", "content": "Say hello and ask how you can help."}], [], {}):
+            if ev["type"] == "text":
+                text += ev["text"]
+            elif ev["type"] == "tool_call":
+                tools += 1
+        if not text.strip():
+            raise RuntimeError("the AI brain answered with an empty reply")
+        return f'{settings.resolved_llm_provider}: "{text.strip()[:120]}"'
+
+    async def tts_check():
+        tts = create_tts(16000)
+        n = 0
+        try:
+            async for chunk in tts.stream("Hello, this is a test.", "en", ""):
+                n += len(chunk)
+        finally:
+            close = getattr(tts, "close", None)
+            if close:
+                await close()
+        if not n:
+            raise RuntimeError("no audio came back")
+        return f"{settings.resolved_tts_provider}: {n / 32000:.1f} s of audio"
+
+    async def stt_check():
+        if not settings.voice_ready:
+            raise RuntimeError("no speech-to-text provider configured (set SARVAM_API_KEY)")
+
+        async def nop(*a):
+            return None
+        stt = create_stt(16000, ["en"], nop, nop)
+        await stt.start()
+        stt.push(b"\x00\x00" * 3200)
+        await asyncio.sleep(0.3)
+        await stt.stop()
+        return f"{settings.resolved_stt_provider}: listening stream opened"
+
+    llm, tts, stt = await asyncio.gather(timed(llm_check), timed(tts_check), timed(stt_check, 15))
+    return {"llm": llm, "tts": tts, "stt": stt}

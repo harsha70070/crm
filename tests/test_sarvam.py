@@ -63,3 +63,15 @@ def test_full_voice_call_through_sarvam():
     """Starts a fake Sarvam and the app, places a browser voice call, checks STT, TTS, LLM, language switch and report."""
     import tests.e2e_sarvam as e2e
     assert e2e.main() == 0
+
+
+def test_think_filter_and_reasoning_off(monkeypatch):
+    from app.voice.llm.openai_llm import OpenAICompatibleLLM, ThinkFilter, strip_think
+    f = ThinkFilter()
+    out = "".join(f.feed(c) for c in ["Hi", " <thi", "nk>plan the reply", "</thi", "nk>there"])
+    assert out == "Hi there"
+    assert strip_think("<think>x</think> {\"a\": 1}") == '{"a": 1}'
+    monkeypatch.setenv("SARVAM_API_KEY", "k")
+    llm = OpenAICompatibleLLM(sarvam=True)
+    body = llm._body(messages=[])
+    assert "reasoning_effort" in body and body["reasoning_effort"] is None
