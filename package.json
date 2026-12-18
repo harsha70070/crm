@@ -1,0 +1,14 @@
+{
+  "name": "vaani-crm",
+  "private": true,
+  "description": "Cloudflare deploy wrapper for the Vaani CRM Python app (see cloudflare/worker.ts)",
+  "scripts": {
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "@cloudflare/containers": "^0.3.7"
+  },
+  "devDependencies": {
+    "wrangler": "^4.176.0"
+  }
+}

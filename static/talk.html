@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#5b4ae0">
+<title>Talk to our AI assistant</title>
+<link rel="icon" href="/favicon.ico">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hind:wght@400;500;600&family=Hind+Guntur:wght@400;600&family=Hind+Mysuru:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root { --bg: #f4f5f8; --card: #fff; --ink: #0b0d14; --text: #1b1e29; --muted: #575e72; --line: #e3e6ee; --brand: #5b4ae0; --brand-ink: #fff;
+    --good: #128a55; --bad: #c0352b; --en: #257de0; --hi: #f47230; --te: #00a888; --kn: #c98a00; color-scheme: light; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #000; --card: #12131a; --ink: #fff; --text: #e8eaf2; --muted: #a3a9ba; --line: #262836; --brand: #8b7cf6; --brand-ink: #0b0d14;
+    --good: #2fbf7f; --bad: #ff6b5e; --en: #338ced; --hi: #e76624; --te: #00a888; --kn: #d28e05; color-scheme: dark; } }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); font: 16px/1.5 Hind, "Hind Guntur", "Hind Mysuru", system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-text-size-adjust: 100%; }
+  :lang(te) { font-family: "Hind Guntur", Hind, system-ui, sans-serif; } :lang(kn) { font-family: "Hind Mysuru", Hind, system-ui, sans-serif; }
+  main { max-width: 460px; margin: 0 auto; padding: max(28px, env(safe-area-inset-top)) 18px max(28px, env(safe-area-inset-bottom)); min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+  .co { color: var(--muted); font-size: 14px; }
+  h1 { color: var(--ink); font-size: 30px; line-height: 1.15; margin: 4px 0 8px; letter-spacing: -.02em; font-weight: 600; }
+  .lead { color: var(--muted); margin: 0 0 22px; }
+  .langs { display: flex; flex-wrap: wrap; gap: 6px; margin: -8px 0 22px; }
+  .langs span { font-size: 14px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); }
+  .langs i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 20px; }
+  label { display: block; font-size: 14px; color: var(--muted); margin: 0 0 14px; }
+  label span { display: block; margin-bottom: 5px; color: var(--text); font-weight: 500; }
+  input[type=text], input[type=tel] { width: 100%; font: inherit; font-size: 17px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  input:focus-visible, button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+  .tel { display: flex; } .tel b { display: grid; place-items: center; padding: 0 12px; border: 1px solid var(--line); border-right: 0; border-radius: 12px 0 0 12px; color: var(--muted); font-weight: 500; background: var(--bg); }
+  .tel input { border-radius: 0 12px 12px 0; }
+  .check { display: flex; gap: 10px; align-items: flex-start; color: var(--text); font-size: 15px; }
+  .check input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--brand); flex: none; }
+  button { font: inherit; cursor: pointer; border: 0; border-radius: 14px; }
+  .go { width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; background: var(--brand); color: var(--brand-ink); font-size: 18px; font-weight: 600; padding: 15px; margin-top: 6px; }
+  .go:disabled { opacity: .55; cursor: default; }
+  .go svg { width: 22px; height: 22px; }
+  .fine { font-size: 13px; color: var(--muted); margin: 14px 0 0; }
+  .err { background: color-mix(in oklab, var(--bad) 12%, var(--card)); border: 1px solid var(--bad); color: var(--text); border-radius: 12px; padding: 10px 14px; margin: 0 0 14px; font-size: 15px; }
+  [hidden] { display: none !important; }
+  /* call screen */
+  .call { flex: 1; display: flex; flex-direction: column; align-items: center; text-align: center; }
+  .who { font-size: 22px; font-weight: 600; color: var(--ink); margin-top: 8px; }
+  .state { color: var(--muted); min-height: 1.5em; }
+  .timer { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 14px; }
+  .orb-wrap { position: relative; width: 200px; height: 200px; margin: 26px 0 20px; display: grid; place-items: center; }
+  .orb { width: 120px; height: 120px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, color-mix(in oklab, var(--brand) 55%, #fff), var(--brand)); transition: transform .08s linear, background .3s;
+    box-shadow: 0 18px 50px -18px var(--brand); }
+  .orb.you { background: radial-gradient(circle at 35% 30%, color-mix(in oklab, var(--good) 55%, #fff), var(--good)); box-shadow: 0 18px 50px -18px var(--good); }
+  .ring { position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--brand); opacity: 0; }
+  .speaking .ring { animation: ripple 1.6s ease-out infinite; } .speaking .ring:nth-child(2) { animation-delay: .8s; }
+  @keyframes ripple { from { transform: scale(.6); opacity: .55; } to { transform: scale(1); opacity: 0; } }
+  .captions { width: 100%; flex: 1; min-height: 140px; max-height: 38vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; text-align: left; padding: 4px 2px; -webkit-mask-image: linear-gradient(transparent, #000 24px); mask-image: linear-gradient(transparent, #000 24px); }
+  .cap { max-width: 88%; padding: 8px 12px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); animation: in .25s ease-out both; }
+  .cap.me { align-self: flex-end; background: color-mix(in oklab, var(--brand) 14%, var(--card)); border-color: transparent; }
+  .cap small { display: block; font-size: 12px; color: var(--muted); }
+  .cap small i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 5px; vertical-align: 1px; }
+  .cap.partial { opacity: .6; }
+  @keyframes in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .controls { display: flex; gap: 14px; justify-content: center; margin-top: 18px; width: 100%; }
+  .round { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: var(--card); border: 1px solid var(--line); color: var(--text); }
+  .round svg { width: 26px; height: 26px; }
+  .round.on { background: var(--ink); color: var(--bg); }
+  .end { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: var(--bad); color: #fff; }
+  .end svg { width: 28px; height: 28px; transform: rotate(135deg); }
+  .ctl-l { font-size: 12px; color: var(--muted); margin-top: 4px; } .ctl { display: flex; flex-direction: column; align-items: center; }
+  .done { text-align: center; margin-top: 10vh; } .done h2 { color: var(--ink); font-size: 26px; margin: 10px 0 6px; } .done p { color: var(--muted); }
+  .done .go { width: auto; display: inline-flex; padding: 13px 26px; margin-top: 18px; }
+  .tick { width: 64px; height: 64px; border-radius: 50%; background: color-mix(in oklab, var(--good) 16%, var(--card)); color: var(--good); display: inline-grid; place-items: center; }
+  .tick svg { width: 32px; height: 32px; }
+  footer { margin-top: auto; padding-top: 24px; text-align: center; font-size: 12px; color: var(--muted); }
+  @media (prefers-reduced-motion: reduce) { .speaking .ring, .cap { animation: none; } .orb { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <section id="intro">
+    <div class="co" id="co">&nbsp;</div>
+    <h1 id="title">Talk to our AI assistant</h1>
+    <p class="lead">A voice call right here in your browser. No phone call, no app to install.</p>
+    <div class="langs" id="langs"></div>
+    <div class="err" id="err" role="alert" hidden></div>
+    <form class="card" id="form" novalidate>
+      <label><span>Your name</span><input type="text" name="name" autocomplete="name" maxlength="80" required></label>
+      <label><span>Mobile number</span><div class="tel"><b>+91</b><input type="tel" name="phone" autocomplete="tel-national" inputmode="tel" maxlength="16" placeholder="98765 43210" required></div></label>
+      <label class="check"><input type="checkbox" name="callback" checked> You may call me back on this number</label>
+      <button class="go" id="go" type="submit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg>Start voice call</button>
+      <p class="fine">You'll be talking to an AI. We keep a written transcript of the call so our team can follow up. Use earphones for the best sound.</p>
+    </form>
+  </section>
+
+  <section class="call" id="call" hidden aria-live="polite">
+    <div class="co" id="co2"></div>
+    <div class="who" id="who">Connecting…</div>
+    <div class="state" id="state">Allow the microphone if asked</div>
+    <div class="timer" id="timer">0:00</div>
+    <div class="orb-wrap" id="orbw"><span class="ring"></span><span class="ring"></span><div class="orb" id="orb"></div></div>
+    <div class="captions" id="caps" aria-label="What's being said"></div>
+    <div class="controls">
+      <div class="ctl"><button class="round" id="mute" aria-pressed="false" aria-label="Mute microphone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg></button><span class="ctl-l" id="mutel">Mute</span></div>
+      <div class="ctl"><button class="end" id="end" aria-label="End call"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z"/></svg></button><span class="ctl-l">End</span></div>
+    </div>
+  </section>
+
+  <section id="done" hidden>
+    <div class="done"><span class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span>
+      <h2 id="thanks">Thanks for talking with us</h2><p id="donep">The call has ended. Our team will follow up if you asked them to.</p>
+      <button class="go" id="again" type="button">Call again</button></div>
+  </section>
+  <footer>Powered by Vaani CRM</footer>
+</main>
+<script>
+(() => {
+  "use strict";
+  const $ = (s) => document.querySelector(s);
+  const token = decodeURIComponent(location.pathname.split("/").filter(Boolean).pop() || "");
+  const LN = { en: ["English", "English"], hi: ["हिन्दी", "Hindi"], te: ["తెలుగు", "Telugu"], kn: ["ಕನ್ನಡ", "Kannada"] };
+  let info = { persona: "our assistant", company: "", languages: ["en"], voice_ready: false };
+  const err = (m) => { const e = $("#err"); e.textContent = m; e.hidden = !m; };
+  const show = (id) => ["intro", "call", "done"].forEach((x) => ($("#" + x).hidden = x !== id));
+  const tryStore = (k, v) => { try { v === undefined ? (v = localStorage.getItem(k)) : localStorage.setItem(k, v); } catch (e) { v = null; } return v; };
+
+  fetch("/api/public/talk/" + encodeURIComponent(token)).then((r) => r.ok ? r.json() : Promise.reject(r)).then((d) => {
+    info = d;
+    document.title = `Talk to ${d.persona}${d.company ? " from " + d.company : ""}`;
+    $("#co").textContent = d.company || ""; $("#co2").textContent = d.company || "";
+    $("#title").textContent = `Talk to ${d.persona}, our AI assistant`;
+    $("#langs").innerHTML = "";
+    (d.languages || ["en"]).forEach((l) => { if (!LN[l]) return; const s = document.createElement("span"); s.lang = l;
+      const i = document.createElement("i"); i.style.background = `var(--${l})`; s.append(i, LN[l][0]); $("#langs").append(s); });
+    if ((d.languages || []).length > 1) { const s = document.createElement("span"); s.textContent = "Speak any of these, switch any time"; s.style.border = "0"; s.style.background = "none"; s.style.color = "var(--muted)"; $("#langs").append(s); }
+    if (!d.voice_ready) { err("Voice calls aren't switched on yet. Please try again later."); $("#go").disabled = true; }
+  }).catch(() => { err("This link isn't active. Ask the company that shared it for a new link."); $("#go").disabled = true; });
+
+  const f = $("#form");
+  f.name.value = tryStore("vaani-talk-name") || ""; f.phone.value = tryStore("vaani-talk-phone") || "";
+  let call = null, timerId = 0, raf = 0, partialEl = null;
+
+  f.onsubmit = async (e) => {
+    e.preventDefault(); err("");
+    const name = f.name.value.trim(), digits = f.phone.value.replace(/\D/g, "");
+    if (!name) { err("Please enter your name."); f.name.focus(); return; }
+    const phone = digits.length === 10 ? "+91" + digits : digits.length >= 11 && digits.length <= 15 ? "+" + digits.replace(/^0+/, "") : "";
+    if (!phone) { err("Please enter a valid 10-digit mobile number."); f.phone.focus(); return; }
+    if (!window.isSecureContext) { err("This page must be opened over https:// to use the microphone."); return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { err("This browser can't use the microphone. Try Chrome, Safari, Edge or Firefox."); return; }
+    tryStore("vaani-talk-name", name); tryStore("vaani-talk-phone", f.phone.value);
+    $("#go").disabled = true;
+    try { await start(name, phone, f.callback.checked); } catch (ex) { err(ex.message || "Couldn't start the call."); show("intro"); }
+    $("#go").disabled = !info.voice_ready;
+  };
+
+  async function start(name, phone, callbackOk) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const ctx = new AC();                                   // created inside the tap, so iPhone allows sound
+    if (ctx.state === "suspended") { try { await ctx.resume(); } catch (e) { /* ignore */ } }
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+    catch (e) { ctx.close(); throw new Error("Please allow the microphone to talk to the assistant. You can change this in your browser's site settings."); }
+    show("call"); $("#caps").innerHTML = ""; $("#who").textContent = info.persona; $("#state").textContent = "Connecting…";
+    const OUT = 16000, inRate = ctx.sampleRate;
+    const q = new URLSearchParams({ t: token, name, phone, callback: callbackOk ? "1" : "0" });
+    const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws/public-call?" + q);
+    ws.binaryType = "arraybuffer";
+    let playAt = 0, muted = false, micLevel = 0, ended = false, startedAt = 0;
+    const sources = new Set();
+    const src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(4096, 1, 1), sink = ctx.createGain(); sink.gain.value = 0;
+    proc.onaudioprocess = (ev) => {
+      const x = ev.inputBuffer.getChannelData(0); let sq = 0; for (let i = 0; i < x.length; i += 8) sq += x[i] * x[i];
+      micLevel = muted ? 0 : Math.min(1, Math.sqrt(sq / (x.length / 8)) * 6);
+      if (ws.readyState !== 1) return;
+      const ratio = inRate / OUT, n = Math.floor(x.length / ratio), pcm = new Int16Array(n);
+      if (!muted) for (let i = 0; i < n; i++) { const a = Math.floor(i * ratio), b = Math.min(x.length, Math.floor((i + 1) * ratio)); let s = 0;
+        for (let j = a; j < b; j++) s += x[j]; pcm[i] = Math.max(-1, Math.min(1, s / Math.max(1, b - a))) * 0x7fff; }
+      ws.send(pcm.buffer);                                  // muted: keep sending silence so the line stays open
+    };
+    src.connect(proc); proc.connect(sink); sink.connect(ctx.destination);
+
+    const orb = $("#orb"), wrap = $("#orbw");
+    const tick = () => {
+      const agentTalking = ctx.currentTime < playAt - 0.02;
+      const lvl = agentTalking ? 0.35 + 0.25 * Math.abs(Math.sin(ctx.currentTime * 7)) : micLevel;
+      orb.style.transform = `scale(${1 + lvl * 0.35})`; orb.classList.toggle("you", !agentTalking && micLevel > 0.08);
+      wrap.classList.toggle("speaking", agentTalking);
+      if (!ended && startedAt) $("#state").textContent = muted ? "You're muted" : agentTalking ? `${info.persona} is speaking` : "Listening…";
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+
+    const cleanup = () => {
+      cancelAnimationFrame(raf); clearInterval(timerId);
+      try { proc.disconnect(); src.disconnect(); stream.getTracks().forEach((t) => t.stop()); } catch (e) { /* ignore */ }
+      setTimeout(() => { try { ctx.close(); } catch (e) { /* ignore */ } }, 400);
+    };
+    const finish = (msg) => {
+      if (ended) return; ended = true;
+      const wait = Math.max(0, (playAt - ctx.currentTime) * 1000);   // let the goodbye finish playing
+      setTimeout(() => { cleanup(); $("#thanks").textContent = `Thanks for talking with us, ${name.split(" ")[0]}`;
+        $("#donep").textContent = msg || "The call has ended. Our team will follow up if you asked them to."; show("done"); }, Math.min(wait, 6000));
+    };
+    const addCap = (role, text, lang, partial) => {
+      const caps = $("#caps");
+      if (partialEl && (role !== "user" || !partial)) { partialEl.remove(); partialEl = null; }
+      const el = partial && partialEl ? partialEl : document.createElement("div");
+      el.className = "cap" + (role === "user" ? " me" : "") + (partial ? " partial" : ""); if (LN[lang]) el.lang = lang;
+      el.innerHTML = ""; const sm = document.createElement("small"); const dot = document.createElement("i"); dot.style.background = `var(--${lang || "en"})`;
+      sm.append(dot, (role === "user" ? "You" : info.persona) + (LN[lang] ? " · " + LN[lang][0] : ""));
+      el.append(sm, document.createTextNode(text));
+      if (!el.parentNode) caps.append(el);
+      if (partial) partialEl = el;
+      while (caps.children.length > 30) caps.firstChild.remove();
+      caps.scrollTop = caps.scrollHeight;
+    };
+
+    ws.onopen = () => { startedAt = Date.now(); timerId = setInterval(() => { const s = Math.floor((Date.now() - startedAt) / 1000); $("#timer").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }, 500); };
+    ws.onmessage = (m) => {
+      if (typeof m.data !== "string") {
+        const pcm = new Int16Array(m.data); if (!pcm.length) return;
+        const buf = ctx.createBuffer(1, pcm.length, OUT), ch = buf.getChannelData(0);
+        for (let i = 0; i < pcm.length; i++) ch[i] = pcm[i] / 0x8000;
+        const s = ctx.createBufferSource(); s.buffer = buf; s.connect(ctx.destination);
+        playAt = Math.max(playAt, ctx.currentTime + 0.05); s.start(playAt); playAt += buf.duration; sources.add(s); s.onended = () => sources.delete(s);
+        return;
+      }
+      let ev; try { ev = JSON.parse(m.data); } catch (e) { return; }
+      if (ev.type === "clear") { sources.forEach((s) => { try { s.stop(); } catch (e) { /* ignore */ } }); sources.clear(); playAt = 0; }
+      else if (ev.type === "transcript") addCap(ev.role === "user" ? "user" : "agent", ev.text || "", ev.lang);
+      else if (ev.type === "partial") addCap("user", ev.text || "", ev.lang, true);
+      else if (ev.type === "error") { cleanup(); ended = true; show("intro"); err(ev.message || "The call couldn't start."); }
+      else if (ev.type === "hangup" || ev.type === "call_ended") finish();
+    };
+    ws.onclose = () => { if (!ended) finish(startedAt ? "" : "We couldn't connect the call. Please check your internet and try again."); };
+    ws.onerror = () => {};
+    $("#end").onclick = () => { try { ws.send(JSON.stringify({ type: "hangup" })); } catch (e) { /* ignore */ } playAt = 0; sources.forEach((s) => { try { s.stop(); } catch (e) { /* ignore */ } }); finish(); setTimeout(() => ws.close(), 300); };
+    $("#mute").onclick = () => { muted = !muted; $("#mute").classList.toggle("on", muted); $("#mute").setAttribute("aria-pressed", muted); $("#mutel").textContent = muted ? "Unmute" : "Mute"; };
+    call = ws;
+  }
+  $("#again").onclick = () => { err(""); show("intro"); };
+  window.addEventListener("pagehide", () => { try { call && call.close(); } catch (e) { /* ignore */ } });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark light">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Vaani">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%238b7cf6'/%3E%3Cg fill='%230b0717'%3E%3Crect x='6' y='13' width='3' height='6' rx='1.5'/%3E%3Crect x='10.7' y='10' width='3' height='12' rx='1.5'/%3E%3Crect x='15.4' y='7' width='3' height='18' rx='1.5'/%3E%3Crect x='20.1' y='10' width='3' height='12' rx='1.5'/%3E%3Crect x='24.8' y='13' width='3' height='6' rx='1.5'/%3E%3C/g%3E%3C/svg%3E">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vaani CRM: AI calling agent</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/hind@5/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/hind@5/500.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/hind@5/600.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/hind-guntur@5/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/hind-guntur@5/500.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/hind-mysuru@5/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/hind-mysuru@5/500.css">
+<style>/*__STYLES__*/</style>
+</head>
+<body>
+<div class="mobile-top">
+  <div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><g class="eq"><rect x="3" y="9" width="2.4" height="6" rx="1.2"/><rect x="7.2" y="6" width="2.4" height="12" rx="1.2"/><rect x="11.4" y="3" width="2.4" height="18" rx="1.2"/><rect x="15.6" y="6" width="2.4" height="12" rx="1.2"/><rect x="19.8" y="9" width="2.4" height="6" rx="1.2"/></g></svg></div>
+  <div class="brand-name">Vaani CRM</div>
+  <button class="icon-btn" id="m-search" aria-label="Search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
+  <button class="icon-btn" id="m-theme" aria-label="Switch light or dark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
+</div>
+<div class="shell">
+  <aside class="sidebar" aria-label="Main navigation">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><g class="eq"><rect x="3" y="9" width="2.4" height="6" rx="1.2"/><rect x="7.2" y="6" width="2.4" height="12" rx="1.2"/><rect x="11.4" y="3" width="2.4" height="18" rx="1.2"/><rect x="15.6" y="6" width="2.4" height="12" rx="1.2"/><rect x="19.8" y="9" width="2.4" height="6" rx="1.2"/></g></svg></div>
+      <div><div class="brand-name">Vaani CRM</div><div class="brand-sub">AI calling in 4 languages</div></div>
+    </div>
+    <button class="search-btn" id="search-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>Search…<kbd>Ctrl K</kbd></button>
+    <nav class="nav" id="nav"></nav>
+    <div class="sidebar-foot" id="mode-foot"></div>
+  </aside>
+  <main id="main" tabindex="-1"></main>
+</div>
+<nav class="bottom-nav" id="bottom-nav" aria-label="Main navigation"></nav>
+<div class="toast-wrap" id="toasts" aria-live="polite"></div>
+<script id="demo-data" type="application/json">/*__DEMO_DATA__*/</script>
+<script>/*__DEMO_BACKEND__*/</script>
+<script>/*__APP__*/</script>
+</body>
+</html>

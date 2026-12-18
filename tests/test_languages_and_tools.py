@@ -1,0 +1,93 @@
+from datetime import datetime
+
+from app.voice.audio import pcm16_to_ulaw, resample_pcm16, tone, ulaw_to_pcm16
+from app.voice.languages import (OPT_OUT_PATTERNS, VOICEMAIL_PATTERNS, LanguageTracker, detect_language_request,
+                                 detect_script_language, voice_for)
+from app.voice.tools import parse_when
+
+
+def test_script_detection():
+    assert detect_script_language("నాకు బట్టల షాప్ ఉంది") == "te"
+    assert detect_script_language("ನನ್ನದು ಬೇಕರಿ ಇದೆ") == "kn"
+    assert detect_script_language("मुझे ज़्यादा ग्राहक चाहिए") == "hi"
+    assert detect_script_language("I run a pharmacy") is None
+
+
+def test_explicit_requests():
+    assert detect_language_request("Telugu lo matladandi please") == "te"
+    assert detect_language_request("Kannadadalli maathadi") == "kn"
+    assert detect_language_request("Hindi mein baat karein?") == "hi"
+    assert detect_language_request("can you speak in English") == "en"
+    assert detect_language_request("I am fine") is None
+
+
+def test_tracker_switches_and_hysteresis():
+    t = LanguageTracker(current="en", allowed=["en", "hi", "te", "kn"])
+    assert t.update("ok", stt_lang="hi").switched is False          # short neutral word: no flip
+    d = t.update("నాకు బట్టల షాప్ ఉంది")
+    assert d.switched and d.lang == "te" and d.reason == "script"
+    assert t.update("ok").switched is False                          # stays in Telugu
+    d = t.update("Hindi mein baat karo")
+    assert d.lang == "hi" and d.reason == "explicit request"
+    d = t.update("Sorry, I'm not interested at all")                 # text channel, plain English
+    assert d.lang == "en"
+    assert t.history == ["en", "te", "hi"] or "te" in t.history
+
+
+def test_tracker_respects_allowed_languages():
+    t = LanguageTracker(current="en", allowed=["en", "hi"])
+    assert t.update("నాకు బట్టల షాప్ ఉంది").switched is False
+
+
+def test_opt_out_and_voicemail_in_all_languages():
+    for s in ["Please don't call me again", "मुझे कॉल मत करो", "నాకు కాల్ చేయకండి", "ದಯವಿಟ್ಟು ಕಾಲ್ ಮಾಡಬೇಡಿ", "call mat karo"]:
+        assert OPT_OUT_PATTERNS.search(s), s
+    assert VOICEMAIL_PATTERNS.search("The number you are calling is switched off")
+    assert not OPT_OUT_PATTERNS.search("Yes please call me tomorrow")
+
+
+def test_voices():
+    assert voice_for("te", "female") == "te-IN-ShrutiNeural"
+    assert voice_for("kn", "male") == "kn-IN-GaganNeural"
+    assert voice_for("hi", "female", {"hi": "hi-IN-CustomNeural"}) == "hi-IN-CustomNeural"
+
+
+def test_parse_when_multilingual():
+    base = datetime(2026, 12, 7, 18, 0)
+    assert parse_when("tomorrow 11 am", base=base) == datetime(2026, 12, 8, 11, 0)
+    assert parse_when("kal 4 baje", base=base) == datetime(2026, 12, 8, 16, 0)
+    assert parse_when("కల్ కాదు, రేపు సాయంత్రం 5 గంటలకు", base=base) == datetime(2026, 12, 8, 17, 0)
+    assert parse_when("ನಾಳೆ ಬೆಳಿಗ್ಗೆ 10 ಗಂಟೆಗೆ", base=base) == datetime(2026, 12, 8, 10, 0)
+    assert parse_when("परसों दोपहर 2 बजे", base=base) == datetime(2026, 12, 9, 14, 0)
+    assert parse_when("", iso="2026-12-10T15:30", base=base) == datetime(2026, 12, 10, 15, 30)
+    assert parse_when("whenever", base=base) is None
+
+
+def test_ulaw_roundtrip_and_resample():
+    pcm = tone(200, 8000, 440, 0.5)
+    back = ulaw_to_pcm16(pcm16_to_ulaw(pcm))
+    import numpy as np
+
+    a = np.frombuffer(pcm, "<i2").astype(float)
+    b = np.frombuffer(back, "<i2").astype(float)
+    assert len(a) == len(b)
+    assert np.max(np.abs(a - b)) < 0.04 * 32768  # mu-law is lossy but close
+    assert len(resample_pcm16(pcm, 8000, 16000)) == len(pcm) * 2
+
+
+def test_real_estate_agent_tools_and_opening():
+    from types import SimpleNamespace
+
+    from app.compliance import opening_discloses_ai
+    from app.seed import REAL_ESTATE_AGENT
+    from app.voice.tools import tools_for
+
+    agent = SimpleNamespace(**REAL_ESTATE_AGENT)
+    upd = next(t for t in tools_for(agent) if t["name"] == "update_lead")["parameters"]["properties"]
+    for f in ("configuration", "home_loan", "preferred_location", "site_visit", "purpose"):
+        assert f in upd
+    assert "2 BHK" in upd["configuration"]["description"]
+    sched = next(t for t in tools_for(agent) if t["name"] == "schedule_callback")
+    assert "site_visit" in sched["parameters"]["properties"]["type"]["enum"]
+    for lang, line in REAL_ESTATE_AGENT["opening_lines"].items():
+        assert opening_discloses_ai(line), lang

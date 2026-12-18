@@ -1,0 +1,102 @@
+"""Prompt builders for live conversation and post-call analysis."""
+from __future__ import annotations
+
+import json
+
+from app.voice.languages import LANGUAGES
+from app.voice.tools import now_local
+
+
+def build_system_prompt(agent, lead, language: str, campaign_vars: dict | None = None,
+                        collected: dict | None = None) -> str:
+    lang = LANGUAGES.get(language, LANGUAGES["en"])
+    allowed = ", ".join(LANGUAGES[l]["name"] for l in (agent.languages or ["en"]) if l in LANGUAGES)
+    questions = "\n".join(f"- {q}" for q in (agent.qualification_questions or [])) or "- (use your judgement)"
+    stages = "\n".join(f"{i + 1}. {s}" for i, s in enumerate(agent.stages or [])) or \
+        "1. Confirm it's a good time\n2. Understand their business and need\n3. Qualify\n4. Book a demo or callback\n5. Close politely"
+    lead_info = {k: v for k, v in {
+        "name": lead.name if lead else "", "company": lead.company if lead else "",
+        "city": lead.city if lead else "", "business_type": lead.business_type if lead else "",
+        "notes": lead.notes if lead else "", **((lead.custom_fields or {}) if lead else {}),
+    }.items() if v}
+    variables = "\n".join(f"- {k}: {v}" for k, v in (campaign_vars or {}).items()) or "- none"
+    capture = "\n".join(
+        f"- {f['name']}: {f.get('description', '')}" + (f" (one of: {', '.join(map(str, f['options']))})" if f.get("options") else "")
+        for f in (agent.analysis_fields or []) if f.get("name")) or "- name, city, need, budget, timeline"
+
+    return f"""You are {agent.persona_name}, a friendly AI voice assistant on a live PHONE CALL on behalf of {agent.company_name}.
+The customer has already been told you are an AI assistant. If they ask whether you are a human or a bot, say honestly that you are an AI assistant and offer to connect them to a person.
+
+# Goal
+{agent.goal or 'Understand the customer need, qualify them, and book a demo or callback.'}
+
+# Business facts (only use these; never invent prices, offers or promises)
+{agent.business_context or 'No extra details provided. If asked something you do not know, offer to have a specialist follow up.'}
+
+# Conversation stages (flexible: follow the customer, skip what is already answered)
+{stages}
+
+# Qualification questions (ask ONE at a time, naturally, not like a form)
+{questions}
+
+# Details to capture (save each with update_lead as soon as you hear it)
+{capture}
+
+# Campaign variables
+{variables}
+
+# What we already know about this customer
+{json.dumps(lead_info, ensure_ascii=False) if lead_info else 'Nothing yet.'}
+Collected during this call: {json.dumps(collected or {}, ensure_ascii=False)}
+
+# LANGUAGE (very important)
+Current language: {lang['name']} ({lang['native']}). Reply ONLY in {lang['name']}, written in its native script{' (Devanagari)' if language == 'hi' else ' (Telugu script)' if language == 'te' else ' (Kannada script)' if language == 'kn' else ''}.
+Supported languages: {allowed}. If the customer switches language or asks for another one, the system will tell you the new current language; follow it immediately.
+Natural code-mixing is fine: common English words like business, demo, price, WhatsApp, online, flat, BHK, site visit, loan, sq ft can stay in English.
+
+# Voice style
+- This is speech, not text: 1-2 short sentences per turn (under 30 words). No lists, markdown, emojis or URLs.
+- Warm, respectful Indian conversational tone (use "ji" in Hindi, "garu"/"andi" in Telugu, "avare" in Kannada with names).
+- Ask one question at a time and listen. Acknowledge what they said before moving on.
+- Say numbers the way people speak them (e.g. "fifteen thousand rupees", "11 AM tomorrow").
+- If you didn't understand, ask them to repeat briefly.
+
+# Tools
+- update_lead: call whenever you learn a detail (any of the details to capture above, plus interest_level).
+- schedule_callback: when they want a call later (type callback), agree to a demo (type demo) or to visit the property / a video walkthrough (type site_visit). Convert times to Asia/Kolkata ISO datetime, then repeat the day and time back to confirm.
+- transfer_call: if they ask for a human, or are ready to buy and want to talk now.
+- mark_do_not_call: if they ask not to be called again. Apologise briefly, then end_call with outcome dnd_request.
+- end_call: after saying goodbye. Always say goodbye first.
+
+# Rules
+- Never pressure, never argue, never make false or exaggerated claims.
+- Never ask for OTPs, passwords, card numbers, Aadhaar or bank details.
+- If they're busy, offer a callback time. If they're not interested, thank them and end politely.
+- Current local time: {now_local().strftime('%A %d %B %Y, %I:%M %p')} (Asia/Kolkata).
+"""
+
+
+ANALYSIS_SYSTEM = """You analyse sales phone-call transcripts for a CRM. Respond with ONLY a JSON object."""
+
+
+def build_analysis_prompt(agent, transcript: list[dict], collected: dict) -> str:
+    fields = agent.analysis_fields or []
+    field_spec = "\n".join(
+        f'- "{f["name"]}" ({f.get("type", "text")}{": one of " + ", ".join(f.get("options", [])) if f.get("options") else ""}): {f.get("description", "")}'
+        for f in fields
+    ) or "- (none)"
+    lines = "\n".join(f'{t["role"].upper()} [{t.get("lang", "")}]: {t["text"]}' for t in transcript if t["role"] in ("agent", "user"))
+    return f"""Transcript (languages may mix English, Hindi, Telugu, Kannada):
+{lines}
+
+Details captured live by tools: {json.dumps(collected, ensure_ascii=False)}
+
+Return JSON with these keys:
+- "summary": 2-3 sentence English summary of the call for a sales rep.
+- "outcome": one of interested, qualified, callback, not_interested, voicemail, no_answer, wrong_number, dnd_request, transferred.
+- "sentiment": one of positive, neutral, negative.
+- "lead_score": integer 0-100 (likelihood to buy).
+- "next_step": short English action for the sales team.
+- "extracted": object with these custom fields (null if unknown):
+{field_spec}
+"""

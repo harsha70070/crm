@@ -1,0 +1,222 @@
+"""Calls, live monitor, analytics, system health."""
+from __future__ import annotations
+
+from collections import Counter
+from datetime import timedelta
+
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import PlainTextResponse
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.api.common import require_auth, to_dict
+from app.config import settings
+from app.db import get_db
+from app.models import Agent, Call, Lead, Task, utcnow
+from app.voice.session import ACTIVE_SESSIONS
+
+router = APIRouter(prefix="/api", dependencies=[Depends(require_auth)])
+
+
+@router.get("/calls")
+def list_calls(lead_id: int | None = None, campaign_id: int | None = None, outcome: str = "", limit: int = 300,
+               transcript: int = 0, db: Session = Depends(get_db)):
+    stmt = select(Call).order_by(Call.id.desc()).limit(min(limit, 2000))
+    if lead_id:
+        stmt = stmt.where(Call.lead_id == lead_id)
+    if campaign_id:
+        stmt = stmt.where(Call.campaign_id == campaign_id)
+    if outcome:
+        stmt = stmt.where(Call.outcome == outcome)
+    calls = db.scalars(stmt).all()
+    leads = {l.id: l for l in db.scalars(select(Lead).where(Lead.id.in_([c.lead_id for c in calls if c.lead_id]))).all()}
+    return [{**to_dict(c, exclude=None if transcript else {"transcript"}),
+             "lead_name": (leads[c.lead_id].name or leads[c.lead_id].phone) if c.lead_id in leads
+             else ("Test call" if c.direction == "test" else "Deleted lead")}
+            for c in calls]
+
+
+@router.get("/calls/{call_id}")
+def get_call(call_id: int, db: Session = Depends(get_db)):
+    c = db.get(Call, call_id)
+    if not c:
+        raise HTTPException(404)
+    lead = db.get(Lead, c.lead_id) if c.lead_id else None
+    agent = db.get(Agent, c.agent_id) if c.agent_id else None
+    live = ACTIVE_SESSIONS.get(call_id)
+    d = to_dict(c)
+    if live:
+        d["transcript"] = live.transcript
+        d["live_collected"] = live.collected
+    tasks = db.scalars(select(Task).where(Task.call_id == call_id).order_by(Task.due_at)).all()
+    return {**d, "lead": to_dict(lead) if lead else None, "agent_name": agent.name if agent else "",
+            "persona": agent.persona_name if agent else "", "tasks": [to_dict(t) for t in tasks]}
+
+
+LANG_NAMES = {"en": "English", "hi": "Hindi", "te": "Telugu", "kn": "Kannada"}
+
+
+@router.get("/calls/{call_id}/report.txt", response_class=PlainTextResponse)
+def call_report(call_id: int, db: Session = Depends(get_db)):
+    """Plain-text call report (conclusion + full conversation) to download, print or share."""
+    data = get_call(call_id, db)
+    lead = data["lead"] or {}
+    who = lead.get("name") or lead.get("phone") or "Test call"
+    lines = [f"CALL REPORT - {who}", "=" * 60,
+             f"Date: {data['started_at']}   Length: {data['duration_s']}s   Outcome: {data['outcome'] or data['status']}",
+             f"Languages: {' -> '.join(LANG_NAMES.get(l, l) for l in data.get('languages_used') or []) or '-'}",
+             f"Lead score: {data['score']}/100   Sentiment: {data['sentiment'] or '-'}", "",
+             "CONCLUSION", "-" * 60, data["summary"] or "-"]
+    ex = data.get("extracted") or {}
+    if ex.get("next_step"):
+        lines.append(f"Next step: {ex['next_step']}")
+    for t in data["tasks"]:
+        lines.append(f"Booked: {t['title']} (due {t['due_at']})")
+    details = {k: v for k, v in ex.items() if k != "next_step" and v not in (None, "")}
+    if details:
+        lines += ["", "DETAILS CAPTURED", "-" * 60] + [f"{k.replace('_', ' ').title()}: {v}" for k, v in details.items()]
+    lines += ["", "FULL CONVERSATION", "-" * 60]
+    for t in data.get("transcript") or []:
+        if t.get("role") == "system":
+            lines.append(f"   --- {t.get('text')} ---")
+            continue
+        speaker = (data.get("persona") or "AI agent") + " (AI)" if t.get("role") == "agent" else who
+        lines.append(f"[{LANG_NAMES.get(t.get('lang'), t.get('lang') or '')}] {speaker}: {t.get('text')}")
+    return "\n".join(lines) + "\n"
+
+
+@router.post("/calls/{call_id}/hangup")
+async def hangup(call_id: int):
+    s = ACTIVE_SESSIONS.get(call_id)
+    if not s:
+        raise HTTPException(404, "call not live")
+    await s.end("supervisor_hangup")
+    return {"ok": True}
+
+
+@router.get("/live")
+def live_calls():
+    return [s.snapshot() for s in list(ACTIVE_SESSIONS.values())]
+
+
+@router.get("/analytics/overview")
+def overview(days: int = 30, db: Session = Depends(get_db)):
+    since = utcnow() - timedelta(days=days)
+    calls = db.scalars(select(Call).where(Call.started_at >= since, Call.direction == "outbound")).all()
+    connected = [c for c in calls if c.answered_at]
+    outcomes = Counter(c.outcome for c in calls if c.outcome)
+    langs = Counter(l for c in connected for l in (c.languages_used or [])[-1:])
+    switched = len([c for c in connected if len(set(c.languages_used or [])) > 1])
+    lat = [c.latency_avg_ms for c in connected if c.latency_avg_ms and c.channel in ("phone", "web")]
+    by_day: dict[str, dict] = {}
+    for c in calls:
+        k = c.started_at.strftime("%Y-%m-%d")
+        d = by_day.setdefault(k, {"date": k, "dialed": 0, "connected": 0, "qualified": 0})
+        d["dialed"] += 1
+        d["connected"] += 1 if c.answered_at else 0
+        d["qualified"] += 1 if c.outcome in ("qualified", "transferred") else 0
+    open_tasks = db.scalars(select(Task).where(Task.done.is_(False))).all()
+    return {
+        "calls": len(calls), "connected": len(connected),
+        "connect_rate": round(len(connected) / len(calls) * 100, 1) if calls else 0,
+        "qualified": outcomes.get("qualified", 0) + outcomes.get("transferred", 0),
+        "interested": sum(outcomes.get(k, 0) for k in ("interested", "qualified", "callback", "transferred")),
+        "avg_duration_s": int(sum(c.duration_s for c in connected) / len(connected)) if connected else 0,
+        "avg_latency_ms": int(sum(lat) / len(lat)) if lat else 0,
+        "minutes": round(sum(c.duration_s for c in calls) / 60, 1),
+        "cost_inr": round(sum(c.cost_estimate_inr for c in calls), 2),
+        "outcomes": dict(outcomes), "languages": dict(langs), "language_switch_calls": switched,
+        "by_day": sorted(by_day.values(), key=lambda d: d["date"]),
+        "open_tasks": len(open_tasks), "live_calls": len(ACTIVE_SESSIONS),
+    }
+
+
+RESULT_BUCKETS = ("callback", "interested", "maybe", "not_interested", "unreached")
+
+
+def result_bucket(outcome: str, extracted: dict | None) -> str:
+    """Where a person stands after their latest call. Mirrored in static/src/demo-backend.js."""
+    level = str((extracted or {}).get("interest_level") or "").lower()
+    if outcome == "callback":
+        return "callback"
+    if outcome in ("qualified", "transferred") or (outcome == "interested" and level == "high"):
+        return "interested"
+    if outcome == "interested":
+        return "maybe"
+    if outcome in ("not_interested", "dnd_request", "wrong_number"):
+        return "not_interested"
+    if outcome in ("no_answer", "voicemail", "failed", "busy"):
+        return "unreached"
+    return ""
+
+
+@router.get("/analytics/results")
+def results(days: int = 30, db: Session = Depends(get_db)):
+    """One row per person, from their latest finished call: who to call back, who is interested, etc."""
+    since = utcnow() - timedelta(days=days)
+    calls = db.scalars(select(Call).where(Call.started_at >= since, Call.direction.in_(("outbound", "web")),
+                                          Call.lead_id.is_not(None), Call.outcome != "")
+                       .order_by(Call.started_at.desc(), Call.id.desc())).all()
+    latest: dict[int, Call] = {}
+    attempts: Counter = Counter()
+    for c in calls:
+        attempts[c.lead_id] += 1
+        latest.setdefault(c.lead_id, c)
+    leads = {l.id: l for l in db.scalars(select(Lead).where(Lead.id.in_(list(latest)))).all()}
+    due: dict[int, Task] = {}
+    for t in db.scalars(select(Task).where(Task.done.is_(False), Task.lead_id.in_(list(latest)))
+                        .order_by(Task.due_at)).all():
+        due.setdefault(t.lead_id, t)
+    out = {b: {"count": 0, "languages": Counter(), "items": []} for b in RESULT_BUCKETS}
+    for lid, c in latest.items():
+        lead = leads.get(lid)
+        b = result_bucket(c.outcome, c.extracted)
+        if not lead or not b:
+            continue
+        ex = c.extracted or {}
+        lang = c.final_language or (c.languages_used or [""])[-1] or lead.preferred_language or ""
+        t = due.get(lid)
+        out[b]["count"] += 1
+        if lang:
+            out[b]["languages"][lang] += 1
+        out[b]["items"].append({
+            "lead_id": lid, "name": lead.name or lead.phone, "phone": lead.phone, "company": lead.company,
+            "city": ex.get("city") or lead.city, "lead_status": lead.status,
+            "call_id": c.id, "outcome": c.outcome, "score": c.score, "summary": c.summary,
+            "next_step": ex.get("next_step", ""), "interest_level": ex.get("interest_level", ""),
+            "language": lang, "languages_used": c.languages_used or [], "when": c.started_at.isoformat(),
+            "duration_s": c.duration_s, "attempts": attempts[lid],
+            "task": {"id": t.id, "title": t.title, "type": t.type, "due_at": t.due_at.isoformat() if t.due_at else None}
+            if t else None,
+        })
+    for b, v in out.items():
+        if b == "callback":
+            v["items"].sort(key=lambda i: ((i["task"] or {}).get("due_at") or "9999", -i["score"]))
+        elif b in ("interested", "maybe"):
+            v["items"].sort(key=lambda i: i["when"], reverse=True)
+            v["items"].sort(key=lambda i: -i["score"])
+        else:
+            v["items"].sort(key=lambda i: i["when"], reverse=True)
+        v["languages"] = dict(v["languages"])
+    reached = sum(out[b]["count"] for b in RESULT_BUCKETS if b != "unreached")
+    return {"days": days, "people": reached + out["unreached"]["count"], "reached": reached, "buckets": out}
+
+
+public_router = APIRouter(prefix="/api")
+
+
+@public_router.get("/health")
+def health():
+    return {
+        "ok": True, "app": settings.app_name,
+        "providers": {
+            "stt": settings.resolved_stt_provider if settings.voice_ready else "not configured (text simulator only)",
+            "tts": settings.resolved_tts_provider,
+            "llm": settings.resolved_llm_provider,
+            "telephony": settings.telephony_provider,
+        },
+        "voice_ready": settings.voice_ready,
+        "demo_mode": settings.telephony_provider == "demo",
+        "auth": bool(settings.admin_token),
+        "timezone": settings.timezone,
+    }

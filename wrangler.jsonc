@@ -1,0 +1,35 @@
+// Cloudflare deploy config. Workers Builds runs `npx wrangler deploy` on every push to main:
+// it builds ./Dockerfile into a container image and rolls it out, then publishes the Worker.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "vaani-crm",
+  "main": "cloudflare/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+
+  // Your address. nestwebs.com must be a zone in this Cloudflare account; the DNS record is created for you.
+  "routes": [{ "pattern": "crm.nestwebs.com", "custom_domain": true }],
+
+  "containers": [
+    {
+      "class_name": "VaaniApp",
+      "image": "./Dockerfile",
+      "instance_type": "basic",   // 1 GiB RAM, 1/4 vCPU: enough for several calls at once
+      "max_instances": 3          // one live instance + room for a settings change or rolling update
+    }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "APP", "class_name": "VaaniApp" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["VaaniApp"] }],
+
+  // Non-secret settings (secrets such as SARVAM_API_KEY, ADMIN_TOKEN, DATABASE_URL go in the dashboard).
+  "vars": {
+    "SEED_DEMO_DATA": "0",
+    "TELEPHONY_PROVIDER": "demo",
+    "TIMEZONE": "Asia/Kolkata",
+    "PUBLIC_BASE_URL": "https://crm.nestwebs.com",
+    "PUBLIC_CALL_MAX_CONCURRENT": "5",
+    "PUBLIC_CALL_DAILY_LIMIT": "300"
+  }
+}

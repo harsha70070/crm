@@ -1,0 +1,500 @@
+"""The real-time conversation engine.
+
+One CallSession per live call. It is transport-agnostic: the same code drives a phone
+call (Exotel/Twilio audio), a browser voice call, a text simulator, or a demo call.
+
+Latency design (target: first audio < 1 s after the caller stops talking):
+- Azure STT streams partials; end-of-turn is set by STT_SEGMENTATION_SILENCE_MS.
+- The LLM response is streamed and cut into sentences; each sentence goes to TTS as
+  soon as it is complete, while the LLM keeps generating (pipelining).
+- TTS audio is streamed to the caller chunk-by-chunk.
+- If the LLM is slow to start, a short filler ("సరే అండి...") is spoken.
+- Barge-in: when the caller starts talking over the agent, playback is cleared at the
+  telco and generation is cancelled.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import random
+import re
+import time
+from dataclasses import dataclass, field
+from typing import Any
+
+from app.compliance import add_to_dnd, opening_discloses_ai, redact
+from app.config import settings
+from app.db import db_session
+from app.events import bus
+from app.models import Agent, Call, Lead, utcnow
+from app.voice.languages import LANGUAGES, OPT_OUT_PATTERNS, VOICEMAIL_PATTERNS, LanguageTracker, voice_for
+from app.voice.llm.base import create_llm
+from app.voice.phrases import default_opening, phrase
+from app.voice.prompts import build_system_prompt
+from app.voice.tools import parse_when, tools_for
+
+log = logging.getLogger("vaani.session")
+
+ACTIVE_SESSIONS: dict[int, "CallSession"] = {}
+
+_SENTENCE_END = re.compile(r"([.!?।॥]+)(\s+|$)")
+
+
+class Transport:
+    """Base class for anything that carries a call."""
+
+    mode: str = "audio"  # "audio" or "text"
+    sample_rate: int = 8000
+    supports_transfer: bool = False
+
+    async def send_audio(self, pcm16: bytes) -> None: ...
+
+    async def clear_audio(self) -> None: ...
+
+    async def send_event(self, event: dict) -> None: ...
+
+    async def hangup(self) -> None: ...
+
+    async def transfer(self, number: str) -> bool:
+        return False
+
+
+@dataclass
+class TurnTiming:
+    user_end: float = 0.0
+    first_audio: float | None = None
+
+
+@dataclass
+class CallSession:
+    call_id: int
+    agent: Agent
+    lead: Lead | None
+    transport: Transport
+    campaign_vars: dict = field(default_factory=dict)
+
+    # runtime state
+    transcript: list[dict] = field(default_factory=list)
+    messages: list[dict] = field(default_factory=list)
+    collected: dict = field(default_factory=dict)
+    scheduled: list[dict] = field(default_factory=list)
+    latencies: list[int] = field(default_factory=list)
+    outcome_hint: str = ""
+    ended: bool = False
+    end_reason: str = ""
+
+    def __post_init__(self) -> None:
+        self.finished = asyncio.Event()  # set once the goodbye has played and call_ended was sent
+        start_lang = (self.lead.preferred_language if self.lead and self.lead.preferred_language
+                      in (self.agent.languages or []) else self.agent.default_language) or "en"
+        self.tracker = LanguageTracker(current=start_lang, allowed=list(self.agent.languages or ["en"]))
+        self.tracker.history.append(start_lang)
+        self.llm = create_llm()
+        self.llm_context: dict[str, Any] = {"persona": self.agent.persona_name, "company": self.agent.company_name}
+        self.stt = None
+        self.tts = None
+        self._speak_q: asyncio.Queue = asyncio.Queue()
+        self._speaker_task: asyncio.Task | None = None
+        self._response_task: asyncio.Task | None = None
+        self._watchdog_task: asyncio.Task | None = None
+        self._speaking_until = 0.0
+        self._speaker_busy = False
+        self._last_activity = time.monotonic()
+        self._started_at = time.monotonic()
+        self._reprompts = 0
+        self._timing = TurnTiming()
+        self._pending_end = False
+        self._pending_transfer = False
+        self._user_turns = 0
+        self._current_agent_turn: dict | None = None
+        self._lock = asyncio.Lock()
+
+    # ------------------------------------------------------------------ lifecycle
+    @property
+    def lang(self) -> str:
+        return self.tracker.current
+
+    @property
+    def is_speaking(self) -> bool:
+        return time.monotonic() < self._speaking_until or not self._speak_q.empty() or self._speaker_busy
+
+    async def start(self) -> None:
+        ACTIVE_SESSIONS[self.call_id] = self
+        if self.transport.mode == "audio":
+            from app.voice.stt.base import create_stt
+            from app.voice.tts.base import create_tts
+
+            self.tts = create_tts(self.transport.sample_rate)
+            await self.tts.warmup()
+            self.stt = create_stt(self.transport.sample_rate, list(self.agent.languages or ["en"]),
+                                  self._on_partial, self._on_final)
+            await self.stt.start()
+        with db_session() as db:
+            call = db.get(Call, self.call_id)
+            call.status = "in_progress"
+            call.answered_at = utcnow()
+        self._speaker_task = asyncio.create_task(self._speaker())
+        self._watchdog_task = asyncio.create_task(self._watchdog())
+        await self._emit({"type": "call_started", "language": self.lang})
+        await self._say(self._opening_line(), record=True)
+
+    def _opening_line(self) -> str:
+        custom = (self.agent.opening_lines or {}).get(self.lang)
+        name = self.lead.name if self.lead else ""
+        if custom:
+            if not name:  # "Hello {name} garu," -> "Hello,"
+                custom = re.sub(r"\s*\{name\}\s*(గారు|जी|ಅವರೇ|ji|garu)?", "", custom)
+            text = custom.replace("{name}", name.split()[0] if name else "").replace("{persona}", self.agent.persona_name) \
+                .replace("{company}", self.agent.company_name)
+        else:
+            text = default_opening(self.lang, self.agent.persona_name, self.agent.company_name, name)
+        if not opening_discloses_ai(text):  # compliance: always disclose AI
+            text = default_opening(self.lang, self.agent.persona_name, self.agent.company_name, name)
+        return re.sub(r"\s+([,!?.।])", r"\1", re.sub(r"\s+", " ", text)).strip()
+
+    async def end(self, reason: str = "completed") -> None:
+        if self.ended:
+            return
+        self.ended = True
+        self.end_reason = reason
+        ACTIVE_SESSIONS.pop(self.call_id, None)
+        current = asyncio.current_task()
+        for t in (self._response_task, self._watchdog_task):
+            if t and not t.done() and t is not current:
+                t.cancel()
+        # let the last sentence finish playing on the phone line
+        try:
+            await asyncio.wait_for(self._drain_speech(), timeout=12)
+        except asyncio.TimeoutError:
+            pass
+        if self._speaker_task:
+            self._speaker_task.cancel()
+        if self.stt:
+            await self.stt.stop()
+        if self.tts:
+            await self.tts.close()
+        try:
+            await self.transport.hangup()
+        except Exception:
+            pass
+        if not self.outcome_hint:
+            self.outcome_hint = "no_answer" if self._user_turns == 0 else "interested" if self.collected else "not_interested"
+        try:
+            await self._emit({"type": "call_ended", "reason": reason, "outcome": self.outcome_hint})
+        finally:
+            self.finished.set()
+        from app.analysis import finalize_call
+
+        transcript = self.transcript
+        if settings.redact_pii:
+            transcript = [{**t, "text": redact(t["text"])} for t in transcript]
+        await finalize_call(self.call_id, transcript, self.collected, self.outcome_hint, reason, self.latencies,
+                            list(self.tracker.history), self.scheduled)
+
+    async def _drain_speech(self) -> None:
+        while not self._speak_q.empty() or self._speaker_busy:
+            await asyncio.sleep(0.05)
+        remaining = self._speaking_until - time.monotonic()
+        if remaining > 0 and self.transport.mode == "audio":
+            await asyncio.sleep(remaining)
+
+    # ------------------------------------------------------------------ input
+    def on_audio(self, pcm16: bytes) -> None:
+        if self.stt and not self.ended:
+            self.stt.push(pcm16)
+
+    async def _on_partial(self, text: str, lang: str | None) -> None:
+        self._last_activity = time.monotonic()
+        # Barge-in: caller is talking over the agent (ignore tiny noises / single syllables)
+        if self.is_speaking and len(text.strip()) >= 4:
+            await self.barge_in()
+        await self._emit({"type": "partial", "text": text, "lang": lang})
+
+    async def _on_final(self, text: str, lang: str | None) -> None:
+        await self.user_said(text, lang)
+
+    async def user_said(self, text: str, stt_lang: str | None = None) -> None:
+        """Entry point for a completed user utterance (from STT or the text simulator)."""
+        text = (text or "").strip()
+        if not text or self.ended:
+            return
+        self._timing = TurnTiming(user_end=time.monotonic())
+        self._last_activity = time.monotonic()
+        self._reprompts = 0
+        self._user_turns += 1
+        if self.is_speaking:
+            await self.barge_in()
+
+        decision = self.tracker.update(text, stt_lang)
+        from app.voice.languages import detect_script_language
+
+        utter_lang = decision.lang if decision.switched else (detect_script_language(text) or stt_lang or self.lang)
+        self.transcript.append({"role": "user", "text": text, "lang": utter_lang,
+                                "t": round(time.monotonic() - self._started_at, 2)})
+        await self._emit({"type": "transcript", "role": "user", "text": text, "lang": utter_lang})
+        if decision.switched:
+            self.transcript.append({"role": "system", "text": f"Language switched to {LANGUAGES[decision.lang]['name']} "
+                                                              f"({decision.reason})", "lang": decision.lang,
+                                    "t": round(time.monotonic() - self._started_at, 2)})
+            await self._emit({"type": "language_switch", "lang": decision.lang, "reason": decision.reason})
+
+        # Deterministic guard-rails (never left to the LLM)
+        if self._user_turns == 1 and VOICEMAIL_PATTERNS.search(text):
+            self.outcome_hint = "voicemail"
+            await self._say(phrase("voicemail", self.lang, persona=self.agent.persona_name,
+                                   company=self.agent.company_name), record=True)
+            asyncio.create_task(self.end("voicemail"))
+            return
+        if OPT_OUT_PATTERNS.search(text):
+            self.outcome_hint = "dnd_request"
+            if self.lead:
+                with db_session() as db:
+                    add_to_dnd(db, self.lead.phone, "asked not to be called (detected on call)")
+            await self._say(phrase("opt_out", self.lang), record=True)
+            asyncio.create_task(self.end("opt_out"))
+            return
+
+        note = ""
+        if decision.switched:
+            note = f"\n[The customer switched to {LANGUAGES[decision.lang]['name']}. Reply in {LANGUAGES[decision.lang]['name']} from now on.]"
+        self.messages.append({"role": "user", "content": text + note})
+        if self._response_task and not self._response_task.done():
+            self._response_task.cancel()
+        self._response_task = asyncio.create_task(self._respond())
+
+    async def barge_in(self) -> None:
+        if self._response_task and not self._response_task.done():
+            self._response_task.cancel()
+        while not self._speak_q.empty():
+            try:
+                self._speak_q.get_nowait()
+            except asyncio.QueueEmpty:
+                break
+        if self.tts:
+            await self.tts.cancel()
+        # restart the speaker so the sentence being streamed stops immediately
+        if self._speaker_task and not self._speaker_task.done():
+            self._speaker_task.cancel()
+        self._speaker_busy = False
+        if not self.ended:
+            self._speaker_task = asyncio.create_task(self._speaker())
+        await self.transport.clear_audio()
+        self._speaking_until = 0.0
+        if self._current_agent_turn:
+            self._current_agent_turn["interrupted"] = True
+        await self._emit({"type": "barge_in"})
+
+    # ------------------------------------------------------------------ thinking
+    async def _respond(self) -> None:
+        self.llm_context["language"] = self.lang
+        turn_text_parts: list[str] = []
+        self._current_agent_turn = {"role": "agent", "text": "", "lang": self.lang,
+                                    "t": round(time.monotonic() - self._started_at, 2)}
+        self.transcript.append(self._current_agent_turn)
+        filler_task = asyncio.create_task(self._filler_after(settings.filler_after_ms / 1000))
+        round_text = ""
+        try:
+            for _round in range(3):
+                system = build_system_prompt(self.agent, self.lead, self.lang, self.campaign_vars, self.collected)
+                buf = ""
+                round_text = ""
+                tool_calls: list[dict] = []
+                async for ev in self.llm.stream(system, self.messages, tools_for(self.agent), self.llm_context):
+                    if ev["type"] == "text":
+                        if not filler_task.done():
+                            filler_task.cancel()
+                        buf += ev["text"]
+                        round_text += ev["text"]
+                        sentences, buf = self._split_sentences(buf)
+                        for s in sentences:
+                            await self._enqueue(s)
+                    elif ev["type"] == "tool_call":
+                        tool_calls.append(ev)
+                if buf.strip():
+                    await self._enqueue(buf.strip())
+                if round_text.strip():
+                    turn_text_parts.append(round_text.strip())
+                    self._current_agent_turn["text"] = " ".join(turn_text_parts)
+                    await self._emit({"type": "transcript", "role": "agent", "text": round_text.strip(), "lang": self.lang})
+                assistant_msg: dict = {"role": "assistant", "content": round_text.strip()}
+                if tool_calls:
+                    assistant_msg["tool_calls"] = [{"id": t["id"], "name": t["name"], "arguments": t["arguments"]}
+                                                   for t in tool_calls]
+                self.messages.append(assistant_msg)
+                for tc in tool_calls:
+                    result = await self._run_tool(tc["name"], tc["arguments"])
+                    self.messages.append({"role": "tool", "tool_call_id": tc["id"], "name": tc["name"],
+                                          "content": result})
+                if self._pending_end or self._pending_transfer:
+                    break
+                if tool_calls and not round_text.strip():
+                    continue  # model used a tool silently; let it speak now
+                break
+        except asyncio.CancelledError:
+            if round_text.strip() and self._current_agent_turn is not None:
+                self._current_agent_turn["text"] = " ".join(turn_text_parts + [round_text.strip() + " …"])
+                self._current_agent_turn["interrupted"] = True
+            raise
+        except Exception as e:
+            log.exception("LLM failure on call %s", self.call_id)
+            await self._emit({"type": "error", "message": f"LLM error: {e}"})
+            await self._enqueue(phrase("didnt_catch", self.lang))
+        finally:
+            if not filler_task.done():
+                filler_task.cancel()
+            if self._current_agent_turn and not self._current_agent_turn["text"]:
+                if self._current_agent_turn in self.transcript:
+                    self.transcript.remove(self._current_agent_turn)
+
+        if self._pending_transfer:
+            await self._drain_speech()
+            ok = await self.transport.transfer(self.agent.transfer_number) if self.agent.transfer_number else False
+            self.outcome_hint = "transferred"
+            await self.end("transferred" if ok else "transfer_requested")
+        elif self._pending_end:
+            await self.end("agent_ended")
+
+    async def _filler_after(self, delay: float) -> None:
+        await asyncio.sleep(delay)
+        if self.transport.mode == "audio" and not self.ended:
+            await self._enqueue(random.choice(LANGUAGES[self.lang]["fillers"]), filler=True)
+
+    @staticmethod
+    def _split_sentences(buf: str) -> tuple[list[str], str]:
+        out: list[str] = []
+        while True:
+            m = _SENTENCE_END.search(buf)
+            if not m:
+                break
+            end = m.end(1)
+            sent = buf[:end].strip()
+            buf = buf[m.end():]
+            if sent:
+                out.append(sent)
+        # very long clause without punctuation: cut at a comma so TTS can start
+        if len(buf) > 120 and ", " in buf:
+            idx = buf.rfind(", ")
+            out.append(buf[: idx + 1].strip())
+            buf = buf[idx + 2:]
+        return out, buf
+
+    # ------------------------------------------------------------------ tools
+    async def _run_tool(self, name: str, args: dict) -> str:
+        args = {k: v for k, v in (args or {}).items() if v not in (None, "")}
+        await self._emit({"type": "tool", "name": name, "arguments": args})
+        if name == "update_lead":
+            self.collected.update(args)
+            await self._emit({"type": "lead_update", "collected": self.collected})
+            return "saved"
+        if name == "schedule_callback":
+            when = parse_when(args.get("when_text", ""), args.get("when_iso"))
+            self.scheduled.append({"type": args.get("type", "callback"), "when": when,
+                                   "when_text": args.get("when_text", ""), "notes": args.get("notes", "")})
+            if args.get("type") in ("demo", "site_visit"):
+                self.collected["interest_level"] = "high"
+                if args.get("type") == "site_visit":
+                    self.collected["site_visit"] = args.get("when_text") or (when.strftime("%a %d %b, %I:%M %p") if when else "booked")
+            self.outcome_hint = "qualified" if args.get("type") in ("demo", "site_visit") else "callback"
+            return f"booked for {when.strftime('%A %d %b %I:%M %p') if when else args.get('when_text')}"
+        if name == "transfer_call":
+            self._pending_transfer = True
+            return "transferring now" if self.agent.transfer_number else "no transfer number; a person will call back"
+        if name == "mark_do_not_call":
+            self.outcome_hint = "dnd_request"
+            if self.lead:
+                with db_session() as db:
+                    add_to_dnd(db, self.lead.phone, args.get("reason", "asked on call"))
+            return "added to do-not-call list"
+        if name == "end_call":
+            if args.get("outcome") and self.outcome_hint not in ("qualified", "dnd_request", "transferred"):
+                self.outcome_hint = args["outcome"]
+            self._pending_end = True
+            return "ending call"
+        return "unknown tool"
+
+    # ------------------------------------------------------------------ speaking
+    async def _say(self, text: str, record: bool = False) -> None:
+        if record:
+            self.transcript.append({"role": "agent", "text": text, "lang": self.lang,
+                                    "t": round(time.monotonic() - self._started_at, 2)})
+            self.messages.append({"role": "assistant", "content": text})
+            await self._emit({"type": "transcript", "role": "agent", "text": text, "lang": self.lang})
+        await self._enqueue(text)
+
+    async def _enqueue(self, text: str, filler: bool = False) -> None:
+        await self._speak_q.put((text, self.lang, filler))
+
+    async def _speaker(self) -> None:
+        while True:
+            text, lang, filler = await self._speak_q.get()
+            self._speaker_busy = True
+            try:
+                if self.transport.mode == "text":
+                    await self.transport.send_event({"type": "agent_say", "text": text, "lang": lang, "filler": filler})
+                    self._record_first_audio()
+                    continue
+                voice = voice_for(lang, self.agent.voice_gender, self.agent.voices)
+                bytes_per_sec = self.transport.sample_rate * 2
+                async for pcm in self.tts.stream(text, lang, voice, self.agent.speaking_rate or "+0%"):
+                    self._record_first_audio()
+                    await self.transport.send_audio(pcm)
+                    now = time.monotonic()
+                    self._speaking_until = max(self._speaking_until, now) + len(pcm) / bytes_per_sec
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                log.exception("TTS failure")
+                await self._emit({"type": "error", "message": f"TTS error: {e}"})
+            finally:
+                self._speaker_busy = False
+
+    def _record_first_audio(self) -> None:
+        if self._timing.user_end and self._timing.first_audio is None:
+            self._timing.first_audio = time.monotonic()
+            ms = int((self._timing.first_audio - self._timing.user_end) * 1000)
+            self.latencies.append(ms)
+            for t in reversed(self.transcript):
+                if t["role"] == "agent":
+                    t["latency_ms"] = ms
+                    break
+            bus.publish({"type": "latency", "call_id": self.call_id, "ms": ms})
+
+    # ------------------------------------------------------------------ watchdog
+    async def _watchdog(self) -> None:
+        max_s = min(self.agent.max_call_seconds or settings.max_call_seconds, settings.max_call_seconds)
+        while not self.ended:
+            await asyncio.sleep(1)
+            elapsed = time.monotonic() - self._started_at
+            if elapsed > max_s:
+                await self._say(LANGUAGES[self.lang]["goodbye"], record=True)
+                asyncio.create_task(self.end("max_duration"))
+                return
+            if self.transport.mode != "audio":
+                continue
+            busy = self.is_speaking or (self._response_task and not self._response_task.done())
+            if busy:
+                self._last_activity = time.monotonic()
+                continue
+            if time.monotonic() - self._last_activity > settings.silence_reprompt_seconds:
+                if self._reprompts >= 2:
+                    await self._say(LANGUAGES[self.lang]["goodbye"], record=True)
+                    asyncio.create_task(self.end("silence"))
+                    return
+                self._reprompts += 1
+                self._last_activity = time.monotonic()
+                await self._say(LANGUAGES[self.lang]["reprompt"], record=True)
+
+    # ------------------------------------------------------------------ events
+    async def _emit(self, event: dict) -> None:
+        event = {**event, "call_id": self.call_id}
+        bus.publish(event)
+        try:
+            await self.transport.send_event(event)
+        except Exception:
+            pass
+
+    def snapshot(self) -> dict:
+        return {"call_id": self.call_id, "language": self.lang, "transcript": self.transcript[-30:],
+                "collected": self.collected, "lead_name": self.lead.name if self.lead else "",
+                "agent": self.agent.name, "elapsed_s": int(time.monotonic() - self._started_at),
+                "channel": self.transport.__class__.__name__}

@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+*.db
+data/
+.pytest_cache/
+.share_secret
+sarvam_first_call_te.wav
+node_modules/
+.wrangler/

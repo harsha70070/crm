@@ -1,0 +1,65 @@
+"""Sarvam AI provider: protocol helpers, provider selection, and a full voice call against a fake Sarvam."""
+import base64
+import importlib
+import io
+import json
+import wave
+
+import pytest
+
+
+def _settings(monkeypatch, **env):
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    import app.config as cfg
+    return cfg.Settings()
+
+
+def test_provider_resolution(monkeypatch):
+    s = _settings(monkeypatch, SARVAM_API_KEY="k", AZURE_SPEECH_KEY="", LLM_PROVIDER="auto", TTS_PROVIDER="auto", STT_PROVIDER="auto")
+    assert (s.resolved_stt_provider, s.resolved_tts_provider, s.resolved_llm_provider) == ("sarvam", "sarvam", "sarvam")
+    assert s.voice_ready
+    s = _settings(monkeypatch, SARVAM_API_KEY="", AZURE_SPEECH_KEY="", STT_PROVIDER="auto")
+    assert s.resolved_stt_provider == "none" and not s.voice_ready
+    s = _settings(monkeypatch, SARVAM_API_KEY="k", AZURE_SPEECH_KEY="a", AZURE_SPEECH_REGION="centralindia", STT_PROVIDER="sarvam")
+    assert s.resolved_stt_provider == "sarvam"
+
+
+def test_stt_message_parsing():
+    from app.voice.stt.sarvam_stt import parse_message
+    assert parse_message(json.dumps({"type": "transcript.final", "text": " నమస్తే ", "language": "te-IN"})) == ("final", "నమస్తే", "te-IN")
+    assert parse_message(json.dumps({"type": "transcript.partial", "data": {"transcript": "hel", "language_code": "en-IN"}})) == ("partial", "hel", "en-IN")
+    assert parse_message(json.dumps({"type": "error", "message": "bad", "is_fatal": False}))[0] == "warning"
+    assert parse_message(json.dumps({"type": "vad.speech_start"})) is None
+    assert parse_message("not json") is None
+
+
+def test_stt_url_and_language_filter(monkeypatch):
+    from app.voice.stt import sarvam_stt
+    url = sarvam_stt.realtime_url(8000)
+    assert url.startswith("wss://api.sarvam.ai/speech-to-text-realtime/ws?") and "language_code=auto" in url and "sample_rate=8000" in url
+
+    async def nop(*a):
+        return None
+    s = sarvam_stt.SarvamSTTStream(16000, ["en", "te"], nop, nop)
+    assert s._lang("te-IN") == "te" and s._lang("ta-IN") is None and s._lang("kn-IN") is None
+    s.push(b"\x00" * 3300)  # 100 ms at 16 kHz = 3200 bytes -> one frame queued, 100 bytes buffered
+    assert s._queue.qsize() == 1 and len(s._buf) == 100
+
+
+def test_tts_request_and_wav():
+    from app.voice.tts.sarvam_tts import build_request, wav_to_pcm16
+    body = build_request("ನಮಸ್ಕಾರ", "kn", "kn-IN-SapnaNeural", 8000)
+    assert body["language_code"] == "kn-IN" and body["speech_sample_rate"] == 8000 and body["speaker"] == "priya"
+    assert build_request("hi", "en", "anushka", 16000)["speaker"] == "anushka"
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(8000); w.writeframes(b"\x01\x00" * 800)
+    pcm, rate = wav_to_pcm16(buf.getvalue())
+    assert rate == 8000 and len(pcm) == 1600
+
+
+def test_full_voice_call_through_sarvam():
+    """Starts a fake Sarvam and the app, places a browser voice call, checks STT, TTS, LLM, language switch and report."""
+    import tests.e2e_sarvam as e2e
+    assert e2e.main() == 0
