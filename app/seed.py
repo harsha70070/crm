@@ -61,6 +61,7 @@ REAL_ESTATE_AGENT = dict(
         "HOMES: 2 BHK 1,250-1,350 sq ft from Rs 88 lakh. 3 BHK 1,650-1,900 sq ft from Rs 1.18 crore. These are base prices; "
         "GST, registration and car parking are extra. Exact unit, floor, facing and a full cost sheet come from the sales "
         "manager at the site visit. Booking amount: Rs 2 lakh.\n"
+        "ONLY apartments (2 BHK and 3 BHK flats). No plots, villas, 1 BHK, commercial space or rentals in this project.\n"
         "LOCATION: 10 minutes to the Outer Ring Road, about 20 minutes to Gachibowli and the Financial District. Schools, "
         "hospitals and supermarkets within 3 km.\n"
         "AMENITIES: 40,000 sq ft clubhouse, swimming pool, gym, kids' play area, jogging track, EV charging, 24x7 security.\n"
