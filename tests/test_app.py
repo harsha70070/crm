@@ -310,9 +310,27 @@ def test_real_estate_opening_without_name(client):
     from app.voice.session import CallSession
 
     agent = Agent(**REAL_ESTATE_AGENT)
-    for lang, expect in (("en", "Hello, this is Priya"), ("te", "నమస్తే, నేను Priya"), ("hi", "नमस्ते, मैं Priya")):
+    for lang, expect in (("en", "Hi, this is Priya"), ("te", "నమస్తే, నేను Priya"), ("hi", "नमस्ते, मैं Priya")):
         s = CallSession(call_id=0, agent=agent, lead=None, transport=None, campaign_vars={})
         s.tracker.current = lang
         line = s._opening_line()
         assert line.startswith(expect), line
         assert "{" not in line
+
+
+def test_old_real_estate_agent_is_upgraded_to_portfolio(client):
+    from sqlalchemy import select
+    from app.db import db_session
+    from app.models import Agent
+    from app.seed import REAL_ESTATE_AGENT, ensure_starter_agents
+
+    with db_session() as db:
+        old = Agent(**{**REAL_ESTATE_AGENT, "business_context": "PROJECT (fictional demo): Nest Greens by Nest Homes, Tellapur."})
+        custom = Agent(**{**REAL_ESTATE_AGENT, "business_context": "My own real project facts."})
+        db.add_all([old, custom]); db.flush(); ids = (old.id, custom.id)
+    ensure_starter_agents()
+    with db_session() as db:
+        a, b = (db.get(Agent, i) for i in ids)
+        assert "BENGALURU" in a.business_context and "Chennai" in a.business_context
+        assert any(f["name"] == "city" for f in a.analysis_fields)
+        assert b.business_context == "My own real project facts."

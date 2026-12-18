@@ -1078,7 +1078,7 @@
     const QUICK_SALES = [["Yes, tell me.", "en"], ["Telugu lo matladandi", "te"], ["నాకు బట్టల షాప్ ఉంది.", "te"], ["ಹೌದು, ಹೇಳಿ. ನನ್ನದು ಬೇಕರಿ ಇದೆ.", "kn"],
       ["हाँ बोलिए, पर अभी मैं बिज़ी हूँ।", "hi"], ["कल शाम 4 बजे", "hi"], ["Hyderabad", "en"], ["10 వేలు", "te"], ["Are you a robot?", "en"],
       ["How much does it cost?", "en"], ["ನಾಳೆ ಬೆಳಿಗ್ಗೆ 11 ಗಂಟೆಗೆ", "kn"], ["Please don't call me again.", "en"]];
-    const QUICK_HOMES = [["Yes, tell me.", "en"], ["Telugu lo matladandi", "te"], ["మాకు 2 BHK కావాలి, సొంతానికి.", "te"], ["ನನಗೆ 3 BHK ಬೇಕು.", "kn"],
+    const QUICK_HOMES = [["Yes, tell me.", "en"], ["Telugu lo matladandi", "te"], ["మాకు 2 BHK కావాలి, సొంతానికి.", "te"], ["ಬೆಂಗಳೂರಲ್ಲಿ 3 BHK ಬೇಕು, Whitefield ಕಡೆ.", "kn"], ["Looking for a flat in Chennai.", "en"], ["I want a plot, budget 30 lakhs.", "en"],
       ["बजट 90 लाख तक है।", "hi"], ["Price is too high.", "en"], ["When is possession?", "en"], ["Do you help with home loans?", "en"],
       ["I need to ask my wife.", "en"], ["Send details on WhatsApp.", "en"], ["శనివారం 11 గంటలకు సైట్ విజిట్ ఓకే.", "te"], ["Are you a robot?", "en"], ["Not interested.", "en"]];
     const isHomes = (id) => { const a = agents.find((x) => x.id === id); return !!a && (/real estate|site visit/i.test(a.name) || (a.analysis_fields || []).some((f) => f.name === "configuration")); };
