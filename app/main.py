@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from html import escape
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -25,9 +26,25 @@ log = logging.getLogger("nestweb")
 STATIC = Path(__file__).resolve().parent.parent / "static"
 
 
+STARTUP_ERROR: str = ""
+
+
+def _redact(text: str) -> str:
+    import re
+
+    return re.sub(r"(\w+://[^:/@\s]+:)[^@\s]+@", r"\1****@", text)[:600]
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    init_db()
+    global STARTUP_ERROR
+    try:
+        init_db()
+    except Exception as e:  # keep serving so the problem is visible instead of a dead server
+        STARTUP_ERROR = _redact(f"Database connection failed: {e.__class__.__name__}: {e}")
+        log.error("%s (check DATABASE_URL)", STARTUP_ERROR)
+        yield
+        return
     recover_stale_calls()
     if settings.seed_demo_data:
         from app.seed import seed_if_empty
@@ -52,6 +69,21 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title=settings.app_name, version="1.0.0", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def startup_error_page(request, call_next):
+    if STARTUP_ERROR and request.url.path not in ("/ping", "/api/health"):
+        return HTMLResponse(
+            "<!doctype html><meta name=viewport content='width=device-width'><title>NestWeb CRM: setup problem</title>"
+            "<body style='font-family:system-ui;padding:32px;max-width:640px;margin:auto;line-height:1.5'>"
+            "<h1>NestWeb CRM can't reach its database</h1><p>The server is running, but the database link "
+            "(<code>DATABASE_URL</code>) didn't work, so nothing can be saved yet.</p>"
+            f"<pre style='white-space:pre-wrap;background:#f4f5f8;padding:12px;border-radius:8px'>{escape(STARTUP_ERROR)}</pre>"
+            "<p>Fix: copy the connection string again from Neon (Connect, pooling off) and paste it as the secret "
+            "<code>DATABASE_URL</code> in Cloudflare. It must start with <code>postgresql://</code> with no quotes, "
+            "spaces or <code>psql</code> in front. Then reload this page.</p>", status_code=503)
+    return await call_next(request)
 for r in (crm.router, agents.router, campaigns.router, calls.router, exports.router, calls.public_router):
     app.include_router(r)
 

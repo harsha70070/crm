@@ -207,8 +207,13 @@ public_router = APIRouter(prefix="/api")
 
 @public_router.get("/health")
 def health():
+    from app import main as _main
+
+    err = getattr(_main, "STARTUP_ERROR", "")
+    db = settings.database_url.split(":", 1)[0] if settings.database_url else ""
     return {
-        "ok": True, "app": settings.app_name,
+        "ok": not err, "app": settings.app_name, "database": ("postgres" if db.startswith("postgres") else db or "none"),
+        **({"startup_error": err} if err else {}),
         "providers": {
             "stt": settings.resolved_stt_provider if settings.voice_ready else "not configured (text simulator only)",
             "tts": settings.resolved_tts_provider,
