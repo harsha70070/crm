@@ -233,9 +233,11 @@
   document.addEventListener("click", (e) => { const x = e.target.closest && e.target.closest(".banner .x"); if (!x) return;
     try { sessionStorage.setItem("nestweb-banner", "hide"); } catch (err) { /* ignore */ } x.closest(".banner").remove(); });
   const demoBanner = () => (API.mode === "demo" || API.health.demo_mode) && !bannerHidden()
-    ? `<div class="banner" role="note"><div><b>Demo mode.</b> Calls go to simulated customers, so no real number is dialled. ${API.mode === "demo"
-      ? "This preview runs entirely in your browser."
-      : ""} To call real people, add a Sarvam AI key (or Azure Speech) and a phone provider: <a href="#setup">see Go live</a>.</div><button class="x" aria-label="Hide this message">${icon("x")}</button></div>` : "";
+    ? `<div class="banner" role="note"><div>${API.mode === "demo"
+      ? "<b>Demo mode.</b> This preview runs entirely in your browser and calls simulated customers. To call real people, run the server with a Sarvam AI key and a phone provider: <a href=\"#setup\">see Go live</a>."
+      : API.health.voice_ready
+        ? "<b>No phone line yet.</b> Voice tests and share links work. Campaigns call simulated customers until you connect a phone provider: <a href=\"#setup\">see Go live</a>."
+        : "<b>Demo mode.</b> Calls go to simulated customers. To talk to the agent and call real people, add a Sarvam AI key and a phone provider: <a href=\"#setup\">see Go live</a>."}</div><button class="x" aria-label="Hide this message">${icon("x")}</button></div>` : "";
 
   // ------------------------------------------------------------------ shared renderers
   function renderTranscript(turns, opts = {}) {
@@ -1091,7 +1093,7 @@
           <div class="chips" id="t-chips" aria-label="Quick replies">${chipsFor(agentId)}</div>
           <div class="vol-row" id="t-vol" hidden><label for="t-vol-in">${icon("volume")}Agent volume</label><input type="range" id="t-vol-in" min="0" max="150" step="5" aria-label="Agent voice volume"><span id="t-vol-v" class="num">100%</span></div>
           <form id="t-form"><input type="text" id="t-input" placeholder="Reply as the customer…" autocomplete="off" disabled aria-label="Your reply"><button class="btn primary" id="t-send" disabled>Send</button>
-          <button type="button" class="btn danger" id="t-end" disabled aria-label="End call">${icon("end")}<span class="hide-mobile">End</span></button></form></section>
+          <button type="button" class="btn danger" id="t-end" disabled aria-label="End call">${icon("end")}<span class="end-label">End call</span></button></form></section>
         <aside class="panel"><div class="panel-body">
           <div class="side-k">Speaking now</div><div id="t-lang" class="big-lang muted">Not started</div>
           <div class="side-k">Captured so far</div><div id="t-col"><div class="muted small">Nothing yet.</div></div>
@@ -1152,8 +1154,8 @@
       inp.value = Math.round(getVolume() * 100); $("#t-vol-v").textContent = inp.value + "%";
       inp.oninput = () => { const v = inp.value / 100; $("#t-vol-v").textContent = inp.value + "%"; saveVolume(v); s.setVolume && s.setVolume(v); };
     };
-    const startVoice = () => voiceTest(+$("#t-agent").value, $("#t-lead").value ? +$("#t-lead").value : null, (ev) => { if (ev.type === "hangup" && $("#t-vol")) $("#t-vol").hidden = true; onEvent(ev); },
-      (s) => { sim = s; turns = []; draw(true); enable(true); $("#t-input").disabled = true; $("#t-send").disabled = true; showVol(s); });
+    const startVoice = () => voiceTest(+$("#t-agent").value, $("#t-lead").value ? +$("#t-lead").value : null, (ev) => { if (ev.type === "hangup") { if ($("#t-vol")) $("#t-vol").hidden = true; if ($(".sim-chat")) $(".sim-chat").classList.remove("voice-mode"); } onEvent(ev); },
+      (s) => { sim = s; turns = []; draw(true); enable(true); $("#t-input").disabled = true; $("#t-send").disabled = true; $(".sim-chat").classList.add("voice-mode"); showVol(s); });
     pg.leave = () => { if (sim) sim.hangup(); if ("speechSynthesis" in window) speechSynthesis.cancel(); };
   };
 
