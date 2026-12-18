@@ -67,11 +67,11 @@ LOCALE_TO_LANG = {v["azure_locale"].lower(): k for k, v in LANGUAGES.items()}
 
 # Phrases that explicitly ask for a language (romanised + native script).
 _REQUEST_PATTERNS: dict[str, list[str]] = {
-    "te": [r"telugu\s*lo", r"telugulo", r"speak\s+(in\s+)?telugu", r"in\s+telugu", r"తెలుగులో", r"తెలుగు\s*లో",
+    "te": [r"telugu\s*lo", r"telugulo", r"(know|speak|talk)\s+telugu", r"తెలుగు\s*(వచ్చ|మాట్లాడ)", r"speak\s+(in\s+)?telugu", r"in\s+telugu", r"తెలుగులో", r"తెలుగు\s*లో",
            r"telugu\s+(matlad|maatlad|please|plz)"],
-    "kn": [r"kannada\s*(dalli|alli|lli)", r"kannadadalli", r"speak\s+(in\s+)?kannada", r"in\s+kannada",
+    "kn": [r"kannada\s*(dalli|alli|lli|nalli)", r"(know|speak|talk)\s+kannada", r"ಕನ್ನಡ\s*(ಬರುತ್ತ|ಮಾತಾಡ)", r"kannadadalli", r"speak\s+(in\s+)?kannada", r"in\s+kannada",
            r"ಕನ್ನಡದಲ್ಲಿ", r"ಕನ್ನಡ\s*ದಲ್ಲಿ", r"kannada\s+(mathad|maatad|please|plz)"],
-    "hi": [r"hindi\s*(me|mein|main)\b", r"speak\s+(in\s+)?hindi", r"in\s+hindi", r"हिंदी\s*में", r"हिन्दी\s*में",
+    "hi": [r"hindi\s*(me|mein|main)\b", r"(know|speak|talk)\s+hindi", r"हिंदी\s*(आती|बोल)", r"speak\s+(in\s+)?hindi", r"in\s+hindi", r"हिंदी\s*में", r"हिन्दी\s*में",
            r"hindi\s+(bolo|boliye|please|plz)"],
     "en": [r"speak\s+(in\s+)?english", r"in\s+english", r"english\s*(lo|me|mein|alli|dalli)\b", r"english\s+please",
            r"इंग्लिश\s*में", r"ఇంగ్లీష్\s*లో", r"ಇಂಗ್ಲಿಷ್\s*ನಲ್ಲಿ"],

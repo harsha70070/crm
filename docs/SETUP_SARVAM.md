@@ -59,7 +59,7 @@ token). The share link doesn't need the token. Limits: `PUBLIC_CALL_MAX_CONCURRE
 |---|---|---|
 | `SARVAM_TTS_SPEAKER` | `priya` | One speaker for all languages keeps the same voice when the caller switches. Try `kavya`, `ritu`, `shreya`, `rahul`, `aditya` |
 | `SARVAM_TTS_MODEL` | `bulbul:v3` | `bulbul:v4-flash` is the low-latency tier; it uses different speaker ids (e.g. `simran_en_customer`), see Sarvam's Voices page |
-| `SARVAM_TTS_PACE` | `1.0` | 0.5 to 2.0 |
+| `SARVAM_TTS_PACE` | `1.1` | 0.5 to 2.0; 1.1 sounds closer to a natural phone conversation |
 | `SARVAM_STT_MODEL` | Sarvam's default | Set only to pin a specific realtime model |
 | `SARVAM_LLM_MODEL` | `sarvam-105b-conversations` | Made for conversations: no hidden reasoning step, so replies start fast. `sarvam-105b` thinks first and is slower |
 | `STT_PROVIDER` / `TTS_PROVIDER` / `LLM_PROVIDER` | `auto` | Mix providers, e.g. Sarvam voice + Claude brain: set `SARVAM_API_KEY` and `ANTHROPIC_API_KEY` |

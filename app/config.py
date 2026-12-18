@@ -72,7 +72,7 @@ class Settings:
     sarvam_stt_model: str = field(default_factory=lambda: _env("SARVAM_STT_MODEL"))  # empty = Sarvam's default
     sarvam_tts_model: str = field(default_factory=lambda: _env("SARVAM_TTS_MODEL", "bulbul:v3"))
     sarvam_tts_speaker: str = field(default_factory=lambda: _env("SARVAM_TTS_SPEAKER", "priya"))
-    sarvam_tts_pace: float = field(default_factory=lambda: float(_env("SARVAM_TTS_PACE", "1.0") or 1.0))
+    sarvam_tts_pace: float = field(default_factory=lambda: float(_env("SARVAM_TTS_PACE", "1.1") or 1.0))
     sarvam_llm_model: str = field(default_factory=lambda: _env("SARVAM_LLM_MODEL", "sarvam-105b-conversations"))
     tts_provider: str = field(default_factory=lambda: _env("TTS_PROVIDER", "auto"))  # auto | azure | sarvam | mock
 
