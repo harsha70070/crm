@@ -45,8 +45,29 @@ async function instanceName(env: Env): Promise<string> {
   return cachedName.name;
 }
 
+const STARTING_PAGE = `<!doctype html><meta name=viewport content="width=device-width"><meta http-equiv="refresh" content="8">
+<title>NestWeb CRM is starting</title><body style="font-family:system-ui;padding:40px;max-width:560px;margin:auto;line-height:1.5">
+<h1>NestWeb CRM is starting…</h1><p>The server was asleep or is updating. This page refreshes by itself in a few seconds.</p>
+<p style="color:#666">If it stays here for more than 2 minutes, check the latest deployment and the container logs in Cloudflare.</p>`;
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    return env.APP.getByName(await instanceName(env)).fetch(request);
+    const stub = env.APP.getByName(await instanceName(env));
+    const isWebSocket = request.headers.get("Upgrade")?.toLowerCase() === "websocket";
+    const canRetry = isWebSocket || request.method === "GET" || request.method === "HEAD";
+    let lastError: unknown;
+    for (let attempt = 0; attempt < (canRetry ? 4 : 1); attempt++) {
+      try {
+        return await stub.fetch(attempt === 0 ? request : request.clone());
+      } catch (err) {
+        lastError = err; // container still booting (cold start or rollout): wait and try again
+        await new Promise((r) => setTimeout(r, 2500));
+      }
+    }
+    console.error("NestWeb CRM container not reachable", lastError);
+    const wantsHtml = (request.headers.get("Accept") || "").includes("text/html");
+    return wantsHtml
+      ? new Response(STARTING_PAGE, { status: 503, headers: { "content-type": "text/html; charset=utf-8", "retry-after": "8" } })
+      : Response.json({ ok: false, error: "starting", detail: "The server is starting. Try again in a few seconds." }, { status: 503, headers: { "retry-after": "8" } });
   },
 };
