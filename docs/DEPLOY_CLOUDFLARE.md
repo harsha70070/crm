@@ -24,7 +24,7 @@ phone / browser ──► Cloudflare Worker (cloudflare/worker.ts) ──► Con
 1. **Database (Neon, free)**: neon.tech → sign up → New project `nestweb` (region closest to India) →
    **Connect** → copy the connection string (`postgresql://...neon.tech/neondb?sslmode=require...`).
 2. **Cloudflare plan**: dash.cloudflare.com → Workers & Pages → **Plans** → Workers Paid.
-3. **Connect the repo**: Workers & Pages → **Create** → **Import a repository** → GitHub → `arun-arudra/nestweb-crm`.
+3. **Connect the repo**: Workers & Pages → **Create** → **Import a repository** → GitHub → `harsha70070/crm`.
    Project name `nestweb-crm`, deploy command `npx wrangler deploy` (default), root directory `/`. Save and deploy.
    The first build takes 5-10 minutes (it builds the Docker image).
 4. **Secrets**: open the `nestweb-crm` Worker → Settings → Variables and Secrets → **Add**, type **Secret**:
