@@ -40,6 +40,7 @@
     shield: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z",
     plug: "M9 2v6M15 2v6M6 8h12v3a6 6 0 0 1-12 0zM12 17v5",
     more: "M5 12h.01M12 12h.01M19 12h.01",
+    volume: "M11 5 6 9H2v6h4l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M19 5a9 9 0 0 1 0 14",
     target: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 12h.01",
     plus: "M12 5v14M5 12h14", upload: "M12 16V4M7 9l5-5 5 5M4 20h16", play: "M7 4l13 8-13 8z", pause: "M8 5v14M16 5v14",
     mic: "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3", x: "M6 6l12 12M18 6L6 18",
@@ -1088,6 +1089,7 @@
       <div class="sim"><section class="panel sim-chat"><div class="body" id="t-body"><div class="empty sim-start"><b>Ready when you are</b>${voiceReady ? "Talk out loud with your microphone, or chat in text (no sound). The agent speaks first, the way it would on a real call." : (API.mode === "server" ? "Voice is off: this server has no Sarvam key yet (add SARVAM_API_KEY in Cloudflare, then reload). You can test in text meanwhile." : "This is the in-browser demo: test in text. Voice works on the real server with a Sarvam key.")}
           <div class="sim-start-btns"><button type="button" class="btn ${voiceReady ? "primary" : ""}" data-go="voice" aria-disabled="${voiceReady ? "false" : "true"}">${icon("mic")}Start voice call</button><button type="button" class="btn ${voiceReady ? "" : "primary"}" data-go="text">${icon("chat")}Typed test</button></div></div></div>
           <div class="chips" id="t-chips" aria-label="Quick replies">${chipsFor(agentId)}</div>
+          <div class="vol-row" id="t-vol" hidden><label for="t-vol-in">${icon("volume")}Agent volume</label><input type="range" id="t-vol-in" min="0" max="150" step="5" aria-label="Agent voice volume"><span id="t-vol-v" class="num">100%</span></div>
           <form id="t-form"><input type="text" id="t-input" placeholder="Reply as the customer…" autocomplete="off" disabled aria-label="Your reply"><button class="btn primary" id="t-send" disabled>Send</button>
           <button type="button" class="btn danger" id="t-end" disabled aria-label="End call">${icon("end")}<span class="hide-mobile">End</span></button></form></section>
         <aside class="panel"><div class="panel-body">
@@ -1145,11 +1147,20 @@
       ? "Voice is off: the server has no Sarvam key. Add SARVAM_API_KEY in Cloudflare (Settings > Variables and Secrets), then reload this page."
       : "Voice needs the real server with a Sarvam key. This is the in-browser demo.", true);
     $("#t-voice").onclick = () => voiceReady ? startVoice() : voiceOff();
-    const startVoice = () => voiceTest(+$("#t-agent").value, $("#t-lead").value ? +$("#t-lead").value : null, onEvent, (s) => { sim = s; turns = []; draw(true); enable(true); $("#t-input").disabled = true; $("#t-send").disabled = true; });
+    const showVol = (s) => {
+      const box = $("#t-vol"), inp = $("#t-vol-in"); if (!box) return; box.hidden = false;
+      inp.value = Math.round(getVolume() * 100); $("#t-vol-v").textContent = inp.value + "%";
+      inp.oninput = () => { const v = inp.value / 100; $("#t-vol-v").textContent = inp.value + "%"; saveVolume(v); s.setVolume && s.setVolume(v); };
+    };
+    const startVoice = () => voiceTest(+$("#t-agent").value, $("#t-lead").value ? +$("#t-lead").value : null, (ev) => { if (ev.type === "hangup" && $("#t-vol")) $("#t-vol").hidden = true; onEvent(ev); },
+      (s) => { sim = s; turns = []; draw(true); enable(true); $("#t-input").disabled = true; $("#t-send").disabled = true; showVol(s); });
     pg.leave = () => { if (sim) sim.hangup(); if ("speechSynthesis" in window) speechSynthesis.cancel(); };
   };
 
   // Browser voice call: mic -> PCM16 16 kHz -> server; server audio -> speakers. Needs the Python server + Sarvam AI or Azure Speech.
+  const getVolume = () => { try { const v = parseFloat(localStorage.getItem("nestweb-volume")); return isFinite(v) ? Math.min(1.5, Math.max(0, v)) : 1; } catch (e) { return 1; } };
+  const saveVolume = (v) => { try { localStorage.setItem("nestweb-volume", String(v)); } catch (e) { /* ignore */ } };
+
   async function voiceTest(agentId, leadId, onEvent, onStart) {
     if (!window.isSecureContext) return toast("Voice test needs a secure page: open the dashboard over https:// (or http://localhost on this computer).", true);
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return toast("This browser can't use the microphone. Try Chrome, Edge, Safari or Firefox.", true);
@@ -1162,6 +1173,9 @@
     const ws = new WebSocket(API.wsUrl(`/ws/browser-call?agent_id=${agentId}` + (leadId ? `&lead_id=${leadId}` : "")));
     ws.binaryType = "arraybuffer";
     let playAt = 0; const sources = new Set();
+    // Phones route browser audio to the "call" channel while the mic is on, where the volume keys often do nothing,
+    // so the agent's loudness is also controlled in the page.
+    const out = ctx.createGain(); out.gain.value = getVolume(); out.connect(ctx.destination);
     const src = ctx.createMediaStreamSource(stream); const proc = ctx.createScriptProcessor(4096, 1, 1);
     const mute = ctx.createGain(); mute.gain.value = 0;  // keep the processor running without echoing the mic
     proc.onaudioprocess = (e) => {
@@ -1180,12 +1194,12 @@
       const pcm = new Int16Array(m.data); if (!pcm.length) return;
       const buf = ctx.createBuffer(1, pcm.length, OUT); const ch = buf.getChannelData(0);   // browser resamples 16 kHz -> device rate
       for (let i = 0; i < pcm.length; i++) ch[i] = pcm[i] / 0x8000;
-      const s = ctx.createBufferSource(); s.buffer = buf; s.connect(ctx.destination); playAt = Math.max(playAt, ctx.currentTime + 0.05); s.start(playAt); playAt += buf.duration;
+      const s = ctx.createBufferSource(); s.buffer = buf; s.connect(out); playAt = Math.max(playAt, ctx.currentTime + 0.05); s.start(playAt); playAt += buf.duration;
       sources.add(s); s.onended = () => sources.delete(s);
     };
     ws.onerror = () => toast("Couldn't connect the voice test to the server", true);
     ws.onclose = () => { stop(); onEvent({ type: "hangup" }); };
-    onStart({ send: () => {}, hangup: () => { try { ws.send(JSON.stringify({ type: "hangup" })); } catch (e) { /* ignore */ } setTimeout(() => ws.close(), 300); } });
+    onStart({ send: () => {}, setVolume: (v) => { out.gain.setTargetAtTime(v, ctx.currentTime, 0.03); }, hangup: () => { try { ws.send(JSON.stringify({ type: "hangup" })); } catch (e) { /* ignore */ } setTimeout(() => ws.close(), 300); } });
   }
 
   // ---------------- tasks

@@ -589,6 +589,11 @@ a.conclusion:hover { border-color: var(--line-strong); text-decoration: none; tr
 .sim-chat form { display: flex; gap: 8px; padding: 12px 14px; border-top: 1px solid var(--line); }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; padding: 12px 14px 0; border-top: 1px solid var(--line); }
 .btn[aria-disabled="true"] { opacity: .55; }
+.vol-row { display: flex; align-items: center; gap: 10px; padding: 10px 14px 0; font-size: 14px; color: var(--muted); }
+.vol-row label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.vol-row label svg { width: 16px; height: 16px; }
+.vol-row input[type=range] { flex: 1; accent-color: var(--brand); min-height: 32px; }
+.vol-row .num { min-width: 3.5ch; text-align: right; }
 .sim-start-btns { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 16px; }
 .sim-start-btns .btn { min-height: 46px; padding-inline: 18px; }
 .chip { border: 1px solid var(--line-strong); background: var(--surface-2); border-radius: 999px; padding: 4px 12px; font-size: 13px; cursor: pointer; color: var(--text); transition: border-color .15s, color .15s, transform .1s; }
