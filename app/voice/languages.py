@@ -67,13 +67,16 @@ LOCALE_TO_LANG = {v["azure_locale"].lower(): k for k, v in LANGUAGES.items()}
 
 # Phrases that explicitly ask for a language (romanised + native script).
 _REQUEST_PATTERNS: dict[str, list[str]] = {
-    "te": [r"telugu\s*lo", r"telugulo", r"(know|speak|talk)\s+telugu", r"తెలుగు\s*(వచ్చ|మాట్లాడ)", r"speak\s+(in\s+)?telugu", r"in\s+telugu", r"తెలుగులో", r"తెలుగు\s*లో",
+    "te": [r"(switch|change)\s+(it\s+)?(to\s+)?telugu", r"telugu\s+(lo\s+)?(cheppandi|chepu|cheppu|maatladu|matladu)",
+           r"telugu\s*lo", r"telugulo", r"(know|speak|talk)\s+telugu", r"తెలుగు\s*(వచ్చ|మాట్లాడ)", r"speak\s+(in\s+)?telugu", r"in\s+telugu", r"తెలుగులో", r"తెలుగు\s*లో",
            r"telugu\s+(matlad|maatlad|please|plz)"],
-    "kn": [r"kannada\s*(dalli|alli|lli|nalli)", r"(know|speak|talk)\s+kannada", r"ಕನ್ನಡ\s*(ಬರುತ್ತ|ಮಾತಾಡ)", r"kannadadalli", r"speak\s+(in\s+)?kannada", r"in\s+kannada",
+    "kn": [r"(switch|change)\s+(it\s+)?(to\s+)?kannada", r"kannada\s+(alli\s+)?(heli|helri|maatadi|matadi|maathadi)",
+           r"kannada\s*(dalli|alli|lli|nalli)", r"(know|speak|talk)\s+kannada", r"ಕನ್ನಡ\s*(ಬರುತ್ತ|ಮಾತಾಡ)", r"kannadadalli", r"speak\s+(in\s+)?kannada", r"in\s+kannada",
            r"ಕನ್ನಡದಲ್ಲಿ", r"ಕನ್ನಡ\s*ದಲ್ಲಿ", r"kannada\s+(mathad|maatad|please|plz)"],
-    "hi": [r"hindi\s*(me|mein|main)\b", r"(know|speak|talk)\s+hindi", r"हिंदी\s*(आती|बोल)", r"speak\s+(in\s+)?hindi", r"in\s+hindi", r"हिंदी\s*में", r"हिन्दी\s*में",
+    "hi": [r"(switch|change)\s+(it\s+)?(to\s+)?hindi", r"hindi\s+(bolo|boliye|baat)",
+           r"hindi\s*(me|mein|main)\b", r"(know|speak|talk)\s+hindi", r"हिंदी\s*(आती|बोल)", r"speak\s+(in\s+)?hindi", r"in\s+hindi", r"हिंदी\s*में", r"हिन्दी\s*में",
            r"hindi\s+(bolo|boliye|please|plz)"],
-    "en": [r"speak\s+(in\s+)?english", r"in\s+english", r"english\s*(lo|me|mein|alli|dalli)\b", r"english\s+please",
+    "en": [r"(switch|change)\s+(it\s+)?(to\s+)?english", r"speak\s+(in\s+)?english", r"in\s+english", r"english\s*(lo|me|mein|alli|dalli)\b", r"english\s+please",
            r"इंग्लिश\s*में", r"ఇంగ్లీష్\s*లో", r"ಇಂಗ್ಲಿಷ್\s*ನಲ್ಲಿ"],
 }
 _REQUEST_RE = {lang: re.compile("|".join(p), re.IGNORECASE) for lang, p in _REQUEST_PATTERNS.items()}
@@ -126,10 +129,51 @@ def detect_script_language(text: str) -> str | None:
 
 
 def detect_language_request(text: str) -> str | None:
+    """The language the caller asks for. If several are named ("not Hindi, in Telugu please"), the last one wins."""
+    best, best_pos = None, -1
     for lang, rx in _REQUEST_RE.items():
-        if rx.search(text):
-            return lang
-    return None
+        for m in rx.finditer(text):
+            if m.start() > best_pos:
+                best, best_pos = lang, m.start()
+    return best
+
+
+# "Change the language" without saying which one.
+_CHANGE_ANY_RE = re.compile(
+    r"(change|switch)\s+(the\s+)?(language|bhasha|bhaasha)|another\s+language|other\s+language|"
+    r"bhasha\s+(badlo|badal|maarchu|marchu|badlisi)|भाषा\s+बदल|భాష\s+మార్చ|ಭಾಷೆ\s+ಬದಲ",
+    re.IGNORECASE)
+
+
+def asks_language_change(text: str) -> bool:
+    return bool(_CHANGE_ANY_RE.search(text))
+
+
+_YES_RE = re.compile(
+    r"^\W*(yes|yeah|yep|ya|haan?|ha|han|haa|ji\s*haan?|ok(ay)?|sure|please|continue|avunu|aa|sare|sari|howdu|houdu|"
+    r"ఆ|హా|అవును|సరే|ఓకే|ಹೌದು|ಹಾ|ಸರಿ|ಓಕೆ|हाँ|हां|हा|जी|ठीक|ओके)(\W+(ji|andi|please|sure|ok(ay)?|"
+    r"అండి|జీ|ರೀ|जी|है|హ|ಹ))*\W*$",
+    re.IGNORECASE)
+_NO_RE = re.compile(r"\b(no|nahi|nahin|ledu|vaddu|illa|beda|beḍa)\b|వద్దు|లేదు|ಬೇಡ|ಇಲ್ಲ|नहीं|नही", re.IGNORECASE)
+
+
+# What background noise usually comes back as from speech-to-text: one filler word and nothing else.
+_NOISE_WORDS = {"ok", "okay", "okey", "hmm", "hm", "mm", "mmm", "ha", "haa", "aa", "ah", "aah", "oh", "uh", "um", "huh",
+                "ఆ", "హా", "హ", "ఓకే", "హ్మ్", "ಹಾ", "ಆ", "ಓಕೆ", "ಹ್ಮ್", "हा", "आ", "ओके", "हम्म", "हं", "ओह"}
+
+
+def is_noise_word(text: str) -> bool:
+    words = [w.strip(".,!?।…-'\"") for w in text.lower().split()]
+    words = [w for w in words if w]
+    return (len(words) == 1 and words[0] in _NOISE_WORDS) or (not words and len(text.strip()) <= 3)
+
+
+def is_yes(text: str) -> bool:
+    return bool(_YES_RE.match(text.strip()))
+
+
+def is_no(text: str) -> bool:
+    return bool(_NO_RE.search(text))
 
 
 def locale_to_lang(locale: str | None) -> str | None:
@@ -163,6 +207,7 @@ class LanguageDecision:
     lang: str
     switched: bool
     reason: str = ""
+    offer: str | None = None  # on_request mode: ask the caller whether to switch to this language
 
 
 @dataclass
@@ -172,7 +217,11 @@ class LanguageTracker:
     current: str = "en"
     allowed: list[str] = field(default_factory=lambda: list(LANGUAGES))
     min_words_to_switch: int = 2
+    # "on_request": only switch when the caller asks (or says yes when the agent offers). "auto": follow the caller.
+    mode: str = "on_request"
     _pending: str | None = None
+    offered: str | None = None
+    _declined: set = field(default_factory=set)
     history: list[str] = field(default_factory=list)
 
     def update(self, text: str, stt_lang: str | None = None) -> LanguageDecision:
@@ -180,7 +229,41 @@ class LanguageTracker:
 
         requested = detect_language_request(text)
         if requested and requested in self.allowed:
+            self.offered = None
             return self._set(requested, before, "explicit request")
+        if self.mode != "auto":
+            return self._update_on_request(text, stt_lang, before)
+        return self._update_auto(text, stt_lang, before)
+
+    def _update_on_request(self, text: str, stt_lang: str | None, before: str) -> LanguageDecision:
+        """Never switch by itself. If the caller clearly speaks another language, the agent asks once whether to switch;
+        a yes (or carrying on in that language) switches, a no keeps the current language for the rest of the call."""
+        script_lang = detect_script_language(text)
+        if self.offered:
+            offered, self.offered = self.offered, None
+            if is_no(text):
+                self._declined.add(offered)
+                return LanguageDecision(self.current, False, "declined")
+            if is_yes(text) or (script_lang == offered and _meaningful_word_count(text) >= 2):
+                return self._set(offered, before, "accepted the offer")
+            self._declined.add(offered)  # they answered something else: don't keep asking
+            return LanguageDecision(self.current, False)
+
+        candidate = None
+        if script_lang and script_lang != self.current and _meaningful_word_count(text) >= 2:
+            candidate = script_lang
+        elif (not script_lang and self.current != "en" and stt_lang in (None, "en")
+              and _latin_word_count(text) >= 6 and not script_lang_is_indic(text)):
+            # A long, fully English sentence in a Hindi/Telugu/Kannada call (short English words are normal code-mixing).
+            candidate = "en" if self._pending == "en" else None
+            self._pending = "en"
+        if candidate and candidate in self.allowed and candidate not in self._declined:
+            self._pending = None
+            self.offered = candidate
+            return LanguageDecision(self.current, False, "offer", offer=candidate)
+        return LanguageDecision(self.current, False)
+
+    def _update_auto(self, text: str, stt_lang: str | None, before: str) -> LanguageDecision:
 
         script_lang = detect_script_language(text)
         candidate = script_lang or stt_lang

@@ -27,7 +27,8 @@ from app.config import settings
 from app.db import db_session
 from app.events import bus
 from app.models import Agent, Call, Lead, utcnow
-from app.voice.languages import LANGUAGES, OPT_OUT_PATTERNS, VOICEMAIL_PATTERNS, LanguageTracker, voice_for
+from app.voice.languages import (LANGUAGES, OPT_OUT_PATTERNS, VOICEMAIL_PATTERNS, LanguageTracker, asks_language_change,
+                                 detect_script_language, is_noise_word, voice_for)
 from app.voice.llm.base import create_llm
 from app.voice.phrases import default_opening, phrase
 from app.voice.prompts import build_system_prompt
@@ -96,7 +97,8 @@ class CallSession:
         self.finished = asyncio.Event()  # set once the goodbye has played and call_ended was sent
         start_lang = (self.lead.preferred_language if self.lead and self.lead.preferred_language
                       in (self.agent.languages or []) else self.agent.default_language) or "en"
-        self.tracker = LanguageTracker(current=start_lang, allowed=list(self.agent.languages or ["en"]))
+        self.tracker = LanguageTracker(current=start_lang, allowed=list(self.agent.languages or ["en"]),
+                                       mode="auto" if settings.language_switch == "auto" else "on_request")
         self.tracker.history.append(start_lang)
         self.llm = create_llm()
         self.llm_context: dict[str, Any] = {"persona": self.agent.persona_name, "company": self.agent.company_name}
@@ -217,8 +219,9 @@ class CallSession:
 
     async def _on_partial(self, text: str, lang: str | None) -> None:
         self._last_activity = time.monotonic()
-        # Barge-in: caller is talking over the agent (ignore tiny noises / single syllables)
-        if self.is_speaking and len(text.strip()) >= 4:
+        # Barge-in: caller is talking over the agent. A horn or a lone "okay"/"hmm" heard over the agent's voice is
+        # not an interruption: wait for real words.
+        if self.is_speaking and len(text.strip()) >= 8 and not is_noise_word(text):
             await self.barge_in()
         await self._emit({"type": "partial", "text": text, "lang": lang})
 
@@ -229,6 +232,11 @@ class CallSession:
         """Entry point for a completed user utterance (from STT or the text simulator)."""
         text = (text or "").strip()
         if not text or self.ended:
+            return
+        if self.stt and is_noise_word(text) and not self._expects_answer():
+            # Background noise (a horn, traffic, someone nearby) often comes back from speech-to-text as a lone
+            # "okay"/"hmm". Only take it as an answer when the agent has just asked something and finished talking.
+            await self._emit({"type": "noise_ignored", "text": text})
             return
         self._timing = TurnTiming(user_end=time.monotonic())
         self._last_activity = time.monotonic()
@@ -267,12 +275,27 @@ class CallSession:
             return
 
         note = ""
+        cur = LANGUAGES[self.lang]["name"]
         if decision.switched:
-            note = f"\n[The customer switched to {LANGUAGES[decision.lang]['name']}. Reply in {LANGUAGES[decision.lang]['name']} from now on.]"
+            note = f"\n[The customer asked for {cur}. Say a short yes in {cur} and reply in {cur} from now on.]"
+        elif decision.offer:
+            other = LANGUAGES[decision.offer]["name"]
+            note = (f"\n[The customer spoke in {other}. Do NOT switch by yourself: reply to what they said in {cur} in one "
+                    f"short sentence, then ask in {other}, in a few words, whether they'd like to continue in {other}.]")
+        elif asks_language_change(text):
+            names = ", ".join(LANGUAGES[l]["name"] for l in self.tracker.allowed if l in LANGUAGES)
+            note = f"\n[The customer wants to change the language but didn't say which. Ask briefly: {names}?]"
         self.messages.append({"role": "user", "content": text + note})
         if self._response_task and not self._response_task.done():
             self._response_task.cancel()
         self._response_task = asyncio.create_task(self._respond())
+
+    def _expects_answer(self) -> bool:
+        """True when the agent has finished speaking and its last turn asked the caller something."""
+        if self.is_speaking or time.monotonic() - self._speaking_until < 0.8:  # still talking, or its echo tail
+            return False
+        last = next((m.get("content") or "" for m in reversed(self.messages) if m.get("role") == "assistant"), "")
+        return last.rstrip().endswith(("?", "?"))
 
     async def barge_in(self) -> None:
         if self._response_task and not self._response_task.done():
@@ -440,7 +463,8 @@ class CallSession:
         await self._enqueue(text)
 
     async def _enqueue(self, text: str, filler: bool = False) -> None:
-        await self._speak_q.put((text, self.lang, filler))
+        # A sentence in another script (e.g. the agent asking "తెలుగులో మాట్లాడదామా?") is voiced in that language.
+        await self._speak_q.put((text, detect_script_language(text) or self.lang, filler))
 
     async def _speaker(self) -> None:
         while True:

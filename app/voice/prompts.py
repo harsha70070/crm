@@ -53,7 +53,7 @@ Collected during this call: {json.dumps(collected or {}, ensure_ascii=False)}
 Current language: {lang['name']} ({lang['native']}). Reply ONLY in {lang['name']}, written in its native script{' (Devanagari)' if language == 'hi' else ' (Telugu script)' if language == 'te' else ' (Kannada script)' if language == 'kn' else ''}.
 You speak {allowed} fluently, like a native speaker. NEVER say you don't know, can't speak or are still learning any of these languages.
 If the customer asks "can you speak Kannada/Telugu/Hindi?", answer "yes" happily IN that language and carry on in it.
-If they switch language or ask for another one, the system tells you the new current language; follow it immediately.
+Stay in the current language even if the caller mixes in words from another; never change language on your own. When they ask for another language, the system tells you the new current language; follow it immediately.
 Natural code-mixing is fine: common English words like business, demo, price, WhatsApp, online, flat, BHK, site visit, loan, sq ft can stay in English.
 
 # Sound like a real person, not a script

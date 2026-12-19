@@ -161,7 +161,7 @@
     const ctx = new AC();                                   // created inside the tap, so iPhone allows sound
     if (ctx.state === "suspended") { try { await ctx.resume(); } catch (e) { /* ignore */ } }
     let stream;
-    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, voiceIsolation: true, channelCount: 1 } }); }
     catch (e) { ctx.close(); throw new Error("Please allow the microphone to talk to the assistant. You can change this in your browser's site settings."); }
     show("call"); $("#caps").innerHTML = ""; $("#who").textContent = info.persona; $("#state").textContent = "Connecting…";
     const OUT = 16000, inRate = ctx.sampleRate;
@@ -174,6 +174,7 @@
     const out = ctx.createGain(); out.gain.value = vol; out.connect(ctx.destination);   // phones often ignore volume keys while the mic is on
     const vi = $("#vol"); vi.value = Math.round(vol * 100);
     vi.oninput = () => { const v = vi.value / 100; out.gain.setTargetAtTime(v, ctx.currentTime, 0.03); try { localStorage.setItem("nestweb-volume", String(v)); } catch (e) { /* ignore */ } };
+    const voiceBand = (ctx, src) => { const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 120; const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 4000; src.connect(hp); hp.connect(lp); return lp; }; // cut engine/road rumble and hiss outside the voice range
     const src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(4096, 1, 1), sink = ctx.createGain(); sink.gain.value = 0;
     proc.onaudioprocess = (ev) => {
       const x = ev.inputBuffer.getChannelData(0); let sq = 0; for (let i = 0; i < x.length; i += 8) sq += x[i] * x[i];
@@ -184,7 +185,7 @@
         for (let j = a; j < b; j++) s += x[j]; pcm[i] = Math.max(-1, Math.min(1, s / Math.max(1, b - a))) * 0x7fff; }
       ws.send(pcm.buffer);                                  // muted: keep sending silence so the line stays open
     };
-    src.connect(proc); proc.connect(sink); sink.connect(ctx.destination);
+    voiceBand(ctx, src).connect(proc); proc.connect(sink); sink.connect(ctx.destination);
 
     const orb = $("#orb"), wrap = $("#orbw");
     const tick = () => {

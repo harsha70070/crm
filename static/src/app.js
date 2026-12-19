@@ -1166,7 +1166,7 @@
   async function voiceTest(agentId, leadId, onEvent, onStart) {
     if (!window.isSecureContext) return toast("Voice test needs a secure page: open the dashboard over https:// (or http://localhost on this computer).", true);
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return toast("This browser can't use the microphone. Try Chrome, Edge, Safari or Firefox.", true);
-    let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+    let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, voiceIsolation: true, channelCount: 1 } }); }
     catch (e) { return toast("Microphone permission is needed for a voice test", true); }
     const AC = window.AudioContext || window.webkitAudioContext;
     const ctx = new AC();                       // device's native rate (44.1/48 kHz); we resample to 16 kHz ourselves
@@ -1178,6 +1178,7 @@
     // Phones route browser audio to the "call" channel while the mic is on, where the volume keys often do nothing,
     // so the agent's loudness is also controlled in the page.
     const out = ctx.createGain(); out.gain.value = getVolume(); out.connect(ctx.destination);
+    const voiceBand = (ctx, src) => { const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 120; const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 4000; src.connect(hp); hp.connect(lp); return lp; }; // cut engine/road rumble and hiss outside the voice range
     const src = ctx.createMediaStreamSource(stream); const proc = ctx.createScriptProcessor(4096, 1, 1);
     const mute = ctx.createGain(); mute.gain.value = 0;  // keep the processor running without echoing the mic
     proc.onaudioprocess = (e) => {
@@ -1187,7 +1188,7 @@
         for (let j = a; j < b; j++) sum += f[j]; const v = sum / Math.max(1, b - a); pcm[i] = Math.max(-1, Math.min(1, v)) * 0x7fff; }
       ws.send(pcm.buffer);
     };
-    src.connect(proc); proc.connect(mute); mute.connect(ctx.destination);
+    voiceBand(ctx, src).connect(proc); proc.connect(mute); mute.connect(ctx.destination);
     const stop = () => { try { proc.disconnect(); src.disconnect(); stream.getTracks().forEach((t) => t.stop()); ctx.close(); } catch (e) { /* ignore */ } };
     ws.onmessage = (m) => {
       if (typeof m.data === "string") { const ev = JSON.parse(m.data);

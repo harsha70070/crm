@@ -22,7 +22,7 @@ def test_explicit_requests():
 
 
 def test_tracker_switches_and_hysteresis():
-    t = LanguageTracker(current="en", allowed=["en", "hi", "te", "kn"])
+    t = LanguageTracker(current="en", allowed=["en", "hi", "te", "kn"], mode="auto")
     assert t.update("ok", stt_lang="hi").switched is False          # short neutral word: no flip
     d = t.update("నాకు బట్టల షాప్ ఉంది")
     assert d.switched and d.lang == "te" and d.reason == "script"
@@ -107,3 +107,19 @@ def test_low_confidence_language_ignored():
     from app.voice.stt.sarvam_stt import parse_message
     assert parse_message(json.dumps({"type": "transcript.final", "text": "ok", "language": "en-IN", "language_confidence": 0.4}))[2] is None
     assert parse_message(json.dumps({"type": "transcript.final", "text": "ಹೌದು", "language": "kn-IN", "language_confidence": 0.95}))[2] == "kn-IN"
+
+
+def test_switch_only_on_request_with_one_polite_offer():
+    from app.voice.languages import asks_language_change, is_noise_word
+    t = LanguageTracker(current="en", allowed=["en", "hi", "te", "kn"])
+    d = t.update("నేను ఇన్వెస్ట్మెంట్ కోసం చూస్తున్నాను")
+    assert not d.switched and d.offer == "te"                          # spoke Telugu: agent asks, doesn't switch
+    assert t.update("no, English is fine").lang == "en"                # declined
+    assert t.update("నాకు ప్లాట్ కావాలి అండి").offer is None             # not asked again
+    assert t.update("Hindi mein baat karte hai").lang == "hi"          # explicit request always works
+    assert t.update("not Hindi, can we talk in Telugu?").lang == "te"  # last language named wins
+    t2 = LanguageTracker(current="en", allowed=["en", "te", "kn"])
+    assert t2.update("ನನಗೆ 3 BHK ಬೇಕು ರೀ").offer == "kn"
+    assert t2.update("ಹೌದು").switched                                  # yes to the offer
+    assert asks_language_change("can you change the language?")
+    assert is_noise_word("Okay.") and is_noise_word("హ్మ్") and not is_noise_word("haan, 2 BHK")

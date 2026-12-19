@@ -23,7 +23,12 @@ log = logging.getLogger("nestweb.stt.sarvam")
 CHUNK_MS = 100  # Sarvam recommends ~100 ms frames and rejects frames over 500 ms
 
 
-def realtime_url(sample_rate: int) -> str:
+# Noise filter: a sound must be clearly speech-like and last a little longer before it counts as talking, and a
+# barge-in over the agent needs a bit more speech. Stops horns, clicks and road noise from becoming "okay".
+NOISE_FILTER = {"positive_speech_threshold": "0.8", "min_speech_frames": "4", "interrupt_min_speech_frames": "6"}
+
+
+def realtime_url(sample_rate: int, noise_filter: bool = False) -> str:
     base = settings.sarvam_base_url.rstrip("/").replace("https://", "wss://").replace("http://", "ws://")
     q = {
         "language_code": "auto",
@@ -36,6 +41,8 @@ def realtime_url(sample_rate: int) -> str:
     }
     if settings.sarvam_stt_model:
         q["model"] = settings.sarvam_stt_model
+    if noise_filter:
+        q.update(NOISE_FILTER)
     return f"{base}/speech-to-text-realtime/ws?{urlencode(q)}"
 
 
@@ -90,14 +97,22 @@ class SarvamSTTStream:
         return lang if lang in self.allowed else None  # ignore detections outside the agent's languages
 
     async def _connect(self):
+        if settings.stt_noise_filter:
+            try:
+                return await self._open(realtime_url(self.sample_rate, noise_filter=True))
+            except Exception as e:  # the service refused the extra settings: carry on without them
+                log.warning("Sarvam STT noise filter settings not accepted (%s); connecting without them", e)
+        return await self._open(realtime_url(self.sample_rate))
+
+    async def _open(self, url: str):
         import websockets
 
         headers = {"api-subscription-key": settings.sarvam_api_key}
         try:
-            return await websockets.connect(realtime_url(self.sample_rate), additional_headers=headers,
+            return await websockets.connect(url, additional_headers=headers,
                                             open_timeout=8, ping_interval=20, max_size=2 ** 22)
         except TypeError:  # websockets < 14
-            return await websockets.connect(realtime_url(self.sample_rate), extra_headers=headers,
+            return await websockets.connect(url, extra_headers=headers,
                                             open_timeout=8, ping_interval=20, max_size=2 ** 22)
 
     async def start(self) -> None:
