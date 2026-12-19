@@ -31,6 +31,7 @@ from app.voice.languages import (LANGUAGES, OPT_OUT_PATTERNS, VOICEMAIL_PATTERNS
                                  detect_script_language, is_noise_word, voice_for)
 from app.voice.llm.base import create_llm
 from app.voice.phrases import default_opening, phrase
+from app.voice.naturalness import Naturalizer
 from app.voice.prompts import build_system_prompt
 from app.voice.tools import parse_when, tools_for
 
@@ -67,6 +68,11 @@ class TurnTiming:
     first_audio: float | None = None
 
 
+_OPEN_QUESTION_RE = re.compile(
+    r"\b(which|what|where|when|how|who|why)\b|ఏ\s|ఏది|ఎంత|ఎప్పుడు|ఎక్కడ|ఎలా|ఎవరు|ఏమి|ఏం|ಯಾವ|ಎಷ್ಟು|ಯಾವಾಗ|ಎಲ್ಲಿ|ಹೇಗೆ|ಯಾರು|ಏನು|"
+    r"कौन|कितना|कितने|कितनी|कब|कहाँ|कहां|कैसे|क्यों", re.IGNORECASE)
+
+
 def _loud(pcm16: bytes, threshold: float = 600.0) -> bool:
     """Rough voice-activity check on 16-bit PCM (RMS above background noise)."""
     import numpy as np
@@ -101,6 +107,7 @@ class CallSession:
                                        mode="auto" if settings.language_switch == "auto" else "on_request")
         self.tracker.history.append(start_lang)
         self.llm = create_llm()
+        self.natural = Naturalizer()
         self.llm_context: dict[str, Any] = {"persona": self.agent.persona_name, "company": self.agent.company_name}
         self.stt = None
         self.tts = None
@@ -295,7 +302,11 @@ class CallSession:
         if self.is_speaking or time.monotonic() - self._speaking_until < 0.8:  # still talking, or its echo tail
             return False
         last = next((m.get("content") or "" for m in reversed(self.messages) if m.get("role") == "assistant"), "")
-        return last.rstrip().endswith(("?", "?"))
+        if not last.rstrip().endswith(("?", "?")):
+            return False
+        # "Which city?" / "ఎంత budget?" can't be answered with "okay": only a yes/no question can.
+        question = re.split(r"(?<=[.!।])\s+", last.strip())[-1]
+        return not _OPEN_QUESTION_RE.search(question)
 
     async def barge_in(self) -> None:
         if self._response_task and not self._response_task.done():
@@ -327,12 +338,14 @@ class CallSession:
                                     "t": round(time.monotonic() - self._started_at, 2)}
         self.transcript.append(self._current_agent_turn)
         filler_task = asyncio.create_task(self._filler_after(settings.filler_after_ms / 1000))
+        self.natural.new_turn()
         round_text = ""
         try:
             for _round in range(3):
                 system = build_system_prompt(self.agent, self.lead, self.lang, self.campaign_vars, self.collected)
                 buf = ""
                 round_text = ""
+                spoken: list[str] = []  # sentences as actually said (after the sir/madam clean-up)
                 tool_calls: list[dict] = []
                 async for ev in self.llm.stream(system, self.messages, tools_for(self.agent), self.llm_context):
                     if ev["type"] == "text":
@@ -344,11 +357,17 @@ class CallSession:
                         round_text += ev["text"]
                         sentences, buf = self._split_sentences(buf)
                         for s in sentences:
+                            s = self.natural.clean(s)
+                            spoken.append(s)
                             await self._enqueue(s)
                     elif ev["type"] == "tool_call":
                         tool_calls.append(ev)
                 if buf.strip():
-                    await self._enqueue(buf.strip())
+                    s = self.natural.clean(buf.strip())
+                    spoken.append(s)
+                    await self._enqueue(s)
+                if spoken:
+                    round_text = " ".join(spoken)
                 if round_text.strip():
                     turn_text_parts.append(round_text.strip())
                     self._current_agent_turn["text"] = " ".join(turn_text_parts)

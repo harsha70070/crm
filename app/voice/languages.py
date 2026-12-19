@@ -79,6 +79,9 @@ _REQUEST_PATTERNS: dict[str, list[str]] = {
     "en": [r"(switch|change)\s+(it\s+)?(to\s+)?english", r"speak\s+(in\s+)?english", r"in\s+english", r"english\s*(lo|me|mein|alli|dalli)\b", r"english\s+please",
            r"इंग्लिश\s*में", r"ఇంగ్లీష్\s*లో", r"ಇಂಗ್ಲಿಷ್\s*ನಲ್ಲಿ"],
 }
+for _lang, _names in {"te": r"telugu|తెలుగు", "kn": r"kannada|ಕನ್ನಡ", "hi": r"hindi|हिंदी|हिन्दी", "en": r"english|ఇంగ్లీష్|ಇಂಗ್ಲಿಷ್|इंग्लिश"}.items():
+    # The whole reply is just the language's name, e.g. "Hindi." or "Telugu please" after "which language?"
+    _REQUEST_PATTERNS[_lang].append(r"^\W*(" + _names + r")(\s+(please|plz|lo|me|mein|alli|ji|andi))?\W*$")
 _REQUEST_RE = {lang: re.compile("|".join(p), re.IGNORECASE) for lang, p in _REQUEST_PATTERNS.items()}
 
 OPT_OUT_PATTERNS = re.compile(
@@ -108,24 +111,29 @@ _NEUTRAL_WORDS = {
 }
 
 
-def detect_script_language(text: str) -> str | None:
-    """Return the language whose script makes up most of the letters, if any non-Latin script dominates."""
-    counts: dict[str, int] = {}
-    letters = 0
-    for ch in text:
-        if not ch.isalpha():
-            continue
-        letters += 1
+def _word_script(word: str) -> str | None:
+    for ch in word:
         cp = ord(ch)
         for code, info in LANGUAGES.items():
             rng = info["script"]
             if rng and rng[0] <= cp <= rng[1]:
-                counts[code] = counts.get(code, 0) + 1
-                break
-    if not letters or not counts:
+                return code
+    return None
+
+
+def detect_script_language(text: str) -> str | None:
+    """The Indian language whose script the sentence is mostly written in, counted by words, so English words mixed
+    in ("నాకు Gachibowli దగ్గర flat కావాలి") don't hide it. None for Latin-only text."""
+    counts: dict[str, int] = {}
+    words = [w for w in text.split() if any(ch.isalpha() for ch in w)]
+    for w in words:
+        code = _word_script(w)
+        if code:
+            counts[code] = counts.get(code, 0) + 1
+    if not words or not counts:
         return None
     code, n = max(counts.items(), key=lambda kv: kv[1])
-    return code if n / letters >= 0.4 else None
+    return code if n / len(words) >= 0.4 else None
 
 
 def detect_language_request(text: str) -> str | None:
@@ -194,7 +202,7 @@ def _latin_word_count(text: str) -> int:
 
 
 def _meaningful_word_count(text: str) -> int:
-    words = re.findall(r"\w+", text.lower())
+    words = [w.strip(".,!?।…-'\"") for w in text.lower().split()]
     return sum(1 for w in words if w not in _NEUTRAL_WORDS)
 
 

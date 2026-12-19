@@ -123,3 +123,23 @@ def test_switch_only_on_request_with_one_polite_offer():
     assert t2.update("ಹೌದು").switched                                  # yes to the offer
     assert asks_language_change("can you change the language?")
     assert is_noise_word("Okay.") and is_noise_word("హ్మ్") and not is_noise_word("haan, 2 BHK")
+
+
+def test_sir_madam_not_in_every_sentence():
+    from app.voice.naturalness import Naturalizer
+    n = Naturalizer()
+    out = []
+    for t in ["Okay sir, got it.", "Sure madam, 2 BHK from 95 lakh, madam.", "సరే అండి సార్, అర్థమైంది అండి.", "ಸರಿ ಸರ್ ಅಂಡಿ, ಗೊತ್ತಾಯ್ತು."]:
+        n.new_turn(); out.append(n.clean(t))
+    assert out[0] == "Okay sir, got it."                     # one is fine
+    assert "madam" not in out[1].lower() and out[1].startswith("Sure, 2 BHK")
+    assert "సార్" not in out[2] and out[2].count("అండి") == 1
+    assert "ಸರ್" not in out[3] and "ಅಂಡಿ" not in out[3]
+
+
+def test_lone_okay_is_not_an_answer_to_an_open_question():
+    from app.voice.session import _OPEN_QUESTION_RE
+    assert _OPEN_QUESTION_RE.search("Which city are you looking at?")
+    assert _OPEN_QUESTION_RE.search("మీకు budget ఎంత?")
+    assert not _OPEN_QUESTION_RE.search("Shall I book Sunday 4 PM?")
+    assert not _OPEN_QUESTION_RE.search("తెలుగులో మాట్లాడదామా?")
