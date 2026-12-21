@@ -165,15 +165,36 @@
     },
   };
   let tokenAsked = false;
-  function askToken() {
+  async function askToken() {
     if (tokenAsked) return; tokenAsked = true;
+    let mode = "token";
+    try { mode = (await (await fetch("/api/health")).json()).auth_mode || "token"; } catch (e) { /* keep token */ }
     const ov = document.createElement("div"); ov.className = "overlay center";
-    ov.innerHTML = `<form class="modal"><h2>Sign in</h2><p class="muted small">This server is protected. Enter the admin token (ADMIN_TOKEN from the server's .env).</p>
-      <label class="f"><span>Admin token</span><input type="text" name="t" required autocomplete="off"></label><button class="btn primary">Continue</button></form>`;
+    ov.innerHTML = mode === "password"
+      ? `<form class="modal" autocomplete="on"><h2>Sign in to NestWeb CRM</h2>
+        <label class="f"><span>Username</span><input type="text" name="u" required autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+        <label class="f"><span>Password</span><input type="password" name="p" required autocomplete="current-password"></label>
+        <p class="small" id="login-err" role="alert" style="color:var(--bad);min-height:1.2em;margin:0 0 8px"></p>
+        <button class="btn primary">Sign in</button><p class="muted small" style="margin:10px 0 0">You'll stay signed in on this device for 30 days.</p></form>`
+      : `<form class="modal"><h2>Sign in</h2><p class="muted small">This server is protected. Enter the admin token (ADMIN_TOKEN in Cloudflare).</p>
+        <label class="f"><span>Admin token</span><input type="text" name="t" required autocomplete="off"></label><button class="btn primary">Continue</button></form>`;
     document.body.appendChild(ov);
-    $("form", ov).onsubmit = (e) => { e.preventDefault(); API.token = e.target.t.value.trim(); try { localStorage.setItem("nestweb-token", API.token); } catch (err) { /* ignore */ }
-      ov.remove(); tokenAsked = false; route(); };
+    const done = (tok) => { API.token = tok; try { localStorage.setItem("nestweb-token", tok); } catch (err) { /* ignore */ } ov.remove(); tokenAsked = false; route(); };
+    $("form", ov).onsubmit = async (e) => {
+      e.preventDefault();
+      if (mode !== "password") return done(e.target.t.value.trim());
+      const btn = $("button", ov); btn.disabled = true; $("#login-err", ov).textContent = "";
+      try {
+        const r = await fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username: e.target.u.value, password: e.target.p.value }) });
+        const j = await r.json().catch(() => ({}));
+        if (r.ok && j.token) return done(j.token);
+        $("#login-err", ov).textContent = j.error || "Couldn't sign in.";
+      } catch (err) { $("#login-err", ov).textContent = "No connection. Try again."; }
+      btn.disabled = false;
+    };
   }
+  function signOut() { try { localStorage.removeItem("nestweb-token"); } catch (e) { /* ignore */ } API.token = ""; location.hash = "#dashboard"; location.reload(); }
 
   // ------------------------------------------------------------------ navigation
   const NAV = [
@@ -186,7 +207,9 @@
   function renderNav(active) {
     $("#nav").innerHTML = NAV.map(([k, label, ic], i) =>
       (i === 7 ? '<div class="nav-group">Set up</div>' : "") +
-      `<a href="#${k}" class="${active === k ? "active" : ""}">${icon(ic)}<span>${label}</span>${k === "live" && liveCount ? `<span class="badge-live num">${levels("", 3)}${liveCount}</span>` : ""}</a>`).join("");
+      `<a href="#${k}" class="${active === k ? "active" : ""}">${icon(ic)}<span>${label}</span>${k === "live" && liveCount ? `<span class="badge-live num">${levels("", 3)}${liveCount}</span>` : ""}</a>`).join("") +
+      (API.token ? `<a href="#" id="nav-sign-out">${icon("x")}<span>Sign out</span></a>` : "");
+    if ($("#nav-sign-out")) $("#nav-sign-out").onclick = (e) => { e.preventDefault(); signOut(); };
     $("#bottom-nav").innerHTML = BOTTOM.map((k) => { const [, label, ic] = NAV.find((n) => n[0] === k);
       return `<a href="#${k}" class="${active === k ? "active" : ""}">${icon(ic)}<span>${label === "Call results" ? "Results" : label === "Live calls" ? "Live" + (liveCount ? " (" + liveCount + ")" : "") : label}</span></a>`; }).join("") +
       `<a href="#" id="more-btn" class="${BOTTOM.includes(active) ? "" : "active"}">${icon("more")}<span>More</span></a>`;
@@ -199,8 +222,9 @@
   }
   function openMore() {
     const ov = document.createElement("div"); ov.className = "overlay";
-    ov.innerHTML = `<div class="more-sheet">${NAV.filter(([k]) => !BOTTOM.includes(k)).map(([k, l, ic]) => `<a href="#${k}">${icon(ic)}${l}</a>`).join("")}</div>`;
+    ov.innerHTML = `<div class="more-sheet">${NAV.filter(([k]) => !BOTTOM.includes(k)).map(([k, l, ic]) => `<a href="#${k}">${icon(ic)}${l}</a>`).join("")}${API.token ? `<a href="#" id="sign-out">${icon("x")}Sign out</a>` : ""}</div>`;
     ov.onclick = () => ov.remove(); document.body.appendChild(ov);
+    const so = $("#sign-out", ov); if (so) so.onclick = (e) => { e.preventDefault(); signOut(); };
   }
 
   let page = null;

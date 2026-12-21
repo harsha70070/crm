@@ -40,6 +40,9 @@ class Settings:
     public_base_url: str = field(default_factory=lambda: _env("PUBLIC_BASE_URL", "http://localhost:8000"))
     database_url: str = field(default_factory=lambda: _env("DATABASE_URL", "sqlite:///./nestweb.db"))
     admin_token: str = field(default_factory=lambda: _env("ADMIN_TOKEN"))  # empty = no auth (local dev only!)
+    # Username + password sign-in (Cloudflare Secrets). With these set, the dashboard shows a normal login page.
+    admin_username: str = field(default_factory=lambda: _env("ADMIN_USERNAME") or "admin")
+    admin_password: str = field(default_factory=lambda: _env("ADMIN_PASSWORD"))
     seed_demo_data: bool = field(default_factory=lambda: _env_bool("SEED_DEMO_DATA", True))
     timezone: str = field(default_factory=lambda: _env("TIMEZONE", "Asia/Kolkata"))
 

@@ -186,10 +186,10 @@ main { padding: 28px 34px 64px; min-width: 0; max-width: 1480px; width: 100%; }
 label.f { display: block; font-size: 13.5px; color: var(--muted); margin-bottom: 14px; }
 label.f > span { display: block; margin-bottom: 5px; color: var(--text); font-weight: 500; }
 label.f small { color: var(--faint); font-weight: 400; }
-input[type=text], input[type=tel], input[type=email], input[type=number], input[type=search], input[type=time], select, textarea {
+input[type=text], input[type=password], input[type=tel], input[type=email], input[type=number], input[type=search], input[type=time], select, textarea {
   width: 100%; border: 1px solid var(--line-strong); border-radius: var(--r-sm); padding: 9px 11px; background: var(--bg-2); font-size: 16px; color: var(--text); transition: border-color .15s, box-shadow .15s;
 }
-:root[data-mode="light"] input[type=text], :root[data-mode="light"] input[type=tel], :root[data-mode="light"] input[type=email], :root[data-mode="light"] input[type=number],
+:root[data-mode="light"] input[type=text], :root[data-mode="light"] input[type=password], :root[data-mode="light"] input[type=tel], :root[data-mode="light"] input[type=email], :root[data-mode="light"] input[type=number],
 :root[data-mode="light"] input[type=search], :root[data-mode="light"] input[type=time], :root[data-mode="light"] select, :root[data-mode="light"] textarea { background: #fff; }
 input[type=color] { width: 44px; height: 38px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: transparent; padding: 3px; cursor: pointer; }
 textarea { resize: vertical; min-height: 72px; line-height: 1.45; }

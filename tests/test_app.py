@@ -364,3 +364,33 @@ def test_booking_sends_alert(client, agent_id, monkeypatch):
     assert "booked" in sent[0][1]["title"] and "Anitha" in sent[0][1]["title"] and "+919876547771" in sent[0][1]["message"]
     assert client.get("/api/health").json()["alerts"] == ["ntfy"]
     assert client.post("/api/alerts/test").json()["ok"]
+
+
+def test_username_password_login(client, monkeypatch):
+    from app import auth
+    from app.config import settings
+    monkeypatch.setattr(settings, "admin_username", "harsha")
+    monkeypatch.setattr(settings, "admin_password", "Correct-Horse-42")
+    monkeypatch.setattr(settings, "admin_token", "")
+    auth._attempts.clear()
+    assert client.get("/api/leads").status_code == 401
+    assert client.get("/api/health").json()["auth_mode"] == "password"
+    assert client.post("/api/login", json={"username": "harsha", "password": "wrong"}).status_code == 401
+    r = client.post("/api/login", json={"username": "Harsha", "password": "Correct-Horse-42"}).json()
+    assert r["ok"] and r["token"].startswith("s.")
+    assert client.get("/api/leads", headers={"Authorization": "Bearer " + r["token"]}).status_code == 200
+    assert client.get("/api/leads", headers={"Authorization": "Bearer s.forged"}).status_code == 401
+    monkeypatch.setattr(settings, "admin_password", "Changed-Password-7")      # changing it signs everyone out
+    assert client.get("/api/leads", headers={"Authorization": "Bearer " + r["token"]}).status_code == 401
+    for _ in range(10):
+        client.post("/api/login", json={"username": "harsha", "password": "x"})
+    assert client.post("/api/login", json={"username": "harsha", "password": "Changed-Password-7"}).status_code == 429
+    auth._attempts.clear()
+
+
+def test_old_admin_token_still_works(client, monkeypatch):
+    from app.config import settings
+    monkeypatch.setattr(settings, "admin_token", "old-token-123")
+    monkeypatch.setattr(settings, "admin_password", "")
+    assert client.get("/api/leads", headers={"Authorization": "Bearer old-token-123"}).status_code == 200
+    assert client.get("/api/leads").status_code == 401

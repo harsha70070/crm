@@ -223,7 +223,8 @@ def health():
         },
         "voice_ready": settings.voice_ready,
         "demo_mode": settings.telephony_provider == "demo",
-        "auth": bool(settings.admin_token),
+        "auth": bool(settings.admin_token or settings.admin_password),
+        "auth_mode": __import__("app.auth", fromlist=["auth_mode"]).auth_mode(),
         "timezone": settings.timezone,
         "alerts": __import__("app.alerts", fromlist=["channels"]).channels(),
     }

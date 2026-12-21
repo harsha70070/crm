@@ -55,7 +55,7 @@ async def lifespan(app: FastAPI):
 
     if ensure_starter_agents():
         log.info("Created the starter real estate agent")
-    if not settings.admin_token and not settings.public_base_url.startswith("http://localhost"):
+    if not (settings.admin_token or settings.admin_password) and not settings.public_base_url.startswith("http://localhost"):
         log.warning("ADMIN_TOKEN is empty: anyone who can reach this server can open the dashboard. Set ADMIN_TOKEN in .env.")
     if settings.seed_demo_data and settings.telephony_provider != "demo":
         log.warning("SEED_DEMO_DATA=1 with a real phone provider: set SEED_DEMO_DATA=0 for production.")
@@ -89,7 +89,25 @@ for r in (crm.router, agents.router, campaigns.router, calls.router, exports.rou
 
 
 def _ws_authorized(token: str) -> bool:
-    return not settings.admin_token or token == settings.admin_token
+    from app.auth import token_ok
+
+    return token_ok(token)
+
+
+@app.post("/api/login")
+async def login(request: Request):
+    """Username + password -> a 30-day session token the dashboard keeps."""
+    from app.auth import check_login
+
+    body = await request.json()
+    client = request.headers.get("cf-connecting-ip") or (request.client.host if request.client else "?")
+    try:
+        token = check_login(str(body.get("username", "")), str(body.get("password", "")), client)
+    except PermissionError as e:
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=429)
+    if not token:
+        return JSONResponse({"ok": False, "error": "Wrong username or password."}, status_code=401)
+    return {"ok": True, "token": token}
 
 
 # ---------------------------------------------------------------- WebSockets

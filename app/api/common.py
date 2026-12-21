@@ -9,11 +9,11 @@ from app.config import settings
 
 
 def require_auth(authorization: str = Header(default=""), token: str = Query(default="")) -> None:
-    """Simple bearer-token auth. Set ADMIN_TOKEN in production; empty disables auth (local only)."""
-    if not settings.admin_token:
-        return
+    """Signed-in session (username + password) or ADMIN_TOKEN. Nothing set = open (local only)."""
+    from app.auth import token_ok
+
     supplied = authorization.removeprefix("Bearer ").strip() or token
-    if supplied != settings.admin_token:
+    if not token_ok(supplied):
         raise HTTPException(status_code=401, detail="Unauthorized")
 
 

@@ -24,6 +24,8 @@ def _secret() -> bytes:
         return settings.share_secret.encode()
     if settings.admin_token:  # stable across restarts on hosts with a temporary disk (Cloudflare, Render...)
         return hashlib.sha256(b"nestweb-share:" + settings.admin_token.encode()).hexdigest().encode()
+    if settings.admin_password:  # (changing the password then changes share links: set SHARE_SECRET to avoid that)
+        return hashlib.sha256(b"nestweb-share:" + settings.admin_password.encode()).hexdigest().encode()
     if _cached is None:
         try:
             _cached = _SECRET_FILE.read_bytes().strip()
