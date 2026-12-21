@@ -15,6 +15,7 @@ Latency design (target: first audio < 1 s after the caller stops talking):
 from __future__ import annotations
 
 import asyncio
+from collections import OrderedDict
 import logging
 import random
 import re
@@ -66,6 +67,21 @@ class TurnTiming:
     user_end: float = 0.0
     first_text: float | None = None
     first_audio: float | None = None
+
+
+_TTS_CACHE: "OrderedDict[tuple, bytes]" = OrderedDict()
+
+
+def speech_chunks(text: str) -> list[str]:
+    """Split a long fixed line (like the greeting) into sentences, and cut a long first sentence at its first
+    comma, so the first audio is short and ready quickly."""
+    parts = [p for p in re.split(r"(?<=[.!?।?])\s+", text.strip()) if p]
+    if parts and len(parts[0]) > 45:
+        m = re.search(r"[,،]\s+", parts[0][12:])
+        if m:
+            cut = 12 + m.end()
+            parts[0:1] = [parts[0][:cut].strip(), parts[0][cut:].strip()]
+    return parts or [text]
 
 
 def keyterms_for(agent) -> list[str]:
@@ -125,6 +141,7 @@ class CallSession:
         self.natural = Naturalizer(caller_name=(self.lead.name if self.lead else "") or "")
         self._hold_until = 0.0
         self._offer_lang: str | None = None
+        self._tts_slots = asyncio.Semaphore(3)
         self._nudge_task: asyncio.Task | None = None
         self.llm_context: dict[str, Any] = {"persona": self.agent.persona_name, "company": self.agent.company_name}
         self.stt = None
@@ -156,6 +173,7 @@ class CallSession:
 
     async def start(self) -> None:
         ACTIVE_SESSIONS[self.call_id] = self
+        stt_ready = None
         if self.transport.mode == "audio":
             from app.voice.stt.base import create_stt
             from app.voice.tts.base import create_tts
@@ -166,15 +184,19 @@ class CallSession:
                                   self._on_partial, self._on_final)
             # Key terms (project names) are NOT sent: live tests showed they pull unclear speech towards them
             # ("Chennai" heard as "Nest Homes"). keyterms_for() is kept for when that improves.
-            await self.stt.start()
+            # Connect the listener while the greeting is being voiced: the caller hears Priya ~1.5 s sooner.
+            # Audio that arrives meanwhile is queued and sent as soon as the connection is up.
+            stt_ready = asyncio.create_task(self.stt.start())
+        self._speaker_task = asyncio.create_task(self._speaker())
+        await self._emit({"type": "call_started", "language": self.lang})
+        await self._say(self._opening_line(), record=True)
         with db_session() as db:
             call = db.get(Call, self.call_id)
             call.status = "in_progress"
             call.answered_at = utcnow()
-        self._speaker_task = asyncio.create_task(self._speaker())
         self._watchdog_task = asyncio.create_task(self._watchdog())
-        await self._emit({"type": "call_started", "language": self.lang})
-        await self._say(self._opening_line(), record=True)
+        if stt_ready:
+            await stt_ready
 
     def _opening_line(self) -> str:
         custom = (self.agent.opening_lines or {}).get(self.lang)
@@ -398,7 +420,9 @@ class CallSession:
             self._response_task.cancel()
         while not self._speak_q.empty():
             try:
-                self._speak_q.get_nowait()
+                item = self._speak_q.get_nowait()
+                if item[3] is not None:
+                    item[3].cancel()
             except asyncio.QueueEmpty:
                 break
         if self.tts:
@@ -440,7 +464,7 @@ class CallSession:
                             filler_task.cancel()
                         buf += ev["text"]
                         round_text += ev["text"]
-                        sentences, buf = self._split_sentences(buf)
+                        sentences, buf = self._split_sentences(buf, first=not spoken)
                         for s in sentences:
                             s = self.natural.clean(s)
                             if s:
@@ -518,7 +542,7 @@ class CallSession:
             await self._enqueue(random.choice(LANGUAGES[self.lang]["fillers"]), filler=True)
 
     @staticmethod
-    def _split_sentences(buf: str) -> tuple[list[str], str]:
+    def _split_sentences(buf: str, first: bool = False) -> tuple[list[str], str]:
         out: list[str] = []
         while True:
             m = _SENTENCE_END.search(buf)
@@ -529,6 +553,15 @@ class CallSession:
             buf = buf[m.end():]
             if sent:
                 out.append(sent)
+        # The very first words of a reply: cut at the first comma after a few words, so the voice starts
+        # while the rest is still being written ("Got it, so you want a 3 BHK in Whitefield..." -> "Got it,").
+        if first and not out and len(buf) > 30:
+            m = re.search(r"[,،]\s", buf[8:])
+            if m:
+                cut = 8 + m.start() + 1
+                out.append(buf[:cut].strip())
+                buf = buf[cut:].lstrip()
+                return out, buf
         # long clause without a full stop: cut at a comma so the voice can start sooner
         if len(buf) > 70 and ", " in buf:
             idx = buf.rfind(", ")
@@ -577,24 +610,49 @@ class CallSession:
                                     "t": round(time.monotonic() - self._started_at, 2)})
             self.messages.append({"role": "assistant", "content": text})
             await self._emit({"type": "transcript", "role": "agent", "text": text, "lang": self.lang})
-        await self._enqueue(text)
+        for part in (speech_chunks(text) if self.transport.mode == "audio" else [text]):
+            await self._enqueue(part)
 
     async def _enqueue(self, text: str, filler: bool = False) -> None:
         # A sentence in another script (e.g. the agent asking "తెలుగులో మాట్లాడదామా?") is voiced in that language.
-        await self._speak_q.put((text, detect_script_language(text) or self.lang, filler))
+        lang = detect_script_language(text) or self.lang
+        audio = None
+        if self.transport.mode == "audio" and self.tts is not None:
+            # Start making the audio now, while earlier sentences are still playing (prefetch).
+            audio = asyncio.create_task(self._synth(text, lang))
+        await self._speak_q.put((text, lang, filler, audio))
+
+    async def _synth(self, text: str, lang: str) -> bytes:
+        voice = voice_for(lang, self.agent.voice_gender, self.agent.voices)
+        rate = self.agent.speaking_rate or "+0%"
+        key = (text, lang, voice, rate, self.transport.sample_rate)
+        hit = _TTS_CACHE.get(key)
+        if hit is not None:
+            _TTS_CACHE.move_to_end(key)
+            return hit
+        async with self._tts_slots:
+            parts = [pcm async for pcm in self.tts.stream(text, lang, voice, rate)]
+        pcm = b"".join(parts)
+        if len(text) <= 160:  # greetings, fillers and stock phrases repeat across calls
+            _TTS_CACHE[key] = pcm
+            while len(_TTS_CACHE) > 400:
+                _TTS_CACHE.popitem(last=False)
+        return pcm
 
     async def _speaker(self) -> None:
         while True:
-            text, lang, filler = await self._speak_q.get()
+            text, lang, filler, audio = await self._speak_q.get()
             self._speaker_busy = True
             try:
-                if self.transport.mode == "text":
+                if self.transport.mode == "text" or audio is None:
                     await self.transport.send_event({"type": "agent_say", "text": text, "lang": lang, "filler": filler})
                     self._record_first_audio()
                     continue
-                voice = voice_for(lang, self.agent.voice_gender, self.agent.voices)
+                pcm_all = await audio
                 bytes_per_sec = self.transport.sample_rate * 2
-                async for pcm in self.tts.stream(text, lang, voice, self.agent.speaking_rate or "+0%"):
+                step = bytes_per_sec // 10  # 100 ms frames
+                for i in range(0, len(pcm_all), step):
+                    pcm = pcm_all[i:i + step]
                     self._record_first_audio()
                     await self.transport.send_audio(pcm)
                     now = time.monotonic()

@@ -8,6 +8,9 @@
   "observability": { "enabled": true },
   // Keep variables added in the dashboard (keys, passwords) when GitHub deploys a new version.
   "keep_vars": true,
+  // Keep the server awake 7:30 AM - 10:30 PM IST (cron is in UTC) so callers don't wait for a cold start.
+  // Remove this block to let it sleep when idle (cheaper, but the first call after a quiet spell is slower).
+  "triggers": { "crons": ["*/10 2-16 * * *"] },
 
   // Your address. nestwebs.com must be a zone in this Cloudflare account; the DNS record is created for you.
   "routes": [{ "pattern": "crm.nestwebs.com", "custom_domain": true }],

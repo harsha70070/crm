@@ -51,6 +51,15 @@ const STARTING_PAGE = `<!doctype html><meta name=viewport content="width=device-
 <p style="color:#666">If it stays here for more than 2 minutes, check the latest deployment and the container logs in Cloudflare.</p>`;
 
 export default {
+  /** Keep-warm: a ping every 10 minutes during the day (see "triggers" in wrangler.jsonc) so the first caller
+   * never waits for the server to boot. Costs about 1 GiB of memory-time while awake. */
+  async scheduled(_event: ScheduledEvent, env: Env, ctx: ExecutionContext): Promise<void> {
+    const stub = env.APP.getByName(await instanceName(env));
+    ctx.waitUntil(stub.fetch(new Request("https://crm.internal/ping")).then(() => undefined).catch((err) => {
+      console.error("keep-warm ping failed", err);
+    }));
+  },
+
   async fetch(request: Request, env: Env): Promise<Response> {
     const stub = env.APP.getByName(await instanceName(env));
     const isWebSocket = request.headers.get("Upgrade")?.toLowerCase() === "websocket";
