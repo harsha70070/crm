@@ -158,7 +158,7 @@ def test_stt_url_uses_real_sarvam_vad_settings():
     from urllib.parse import parse_qs, urlparse
     from app.voice.stt.sarvam_stt import realtime_url
     q = parse_qs(urlparse(realtime_url(16000, noise_filter=True, keyterms=["Nest Greens", "Tellapur"])).query)
-    assert q["threshold"] == ["0.5"] and q["min_speech_duration_ms"] == ["300"] and q["mode"] == ["verbatim"]
+    assert q["threshold"] == ["0.5"] and q["min_speech_duration_ms"] == ["150"] and q["mode"] == ["verbatim"]
     assert "Tellapur" in q["keyterms"][0] and "positive_speech_threshold" not in q
 
 
