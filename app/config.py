@@ -95,6 +95,9 @@ class Settings:
     max_call_seconds: int = field(default_factory=lambda: _env_int("MAX_CALL_SECONDS", 420))
     silence_reprompt_seconds: int = field(default_factory=lambda: _env_int("SILENCE_REPROMPT_SECONDS", 10))
     filler_after_ms: int = field(default_factory=lambda: _env_int("FILLER_AFTER_MS", 1500))
+    # Say "AI assistant" in the greeting itself. Off by default: Priya introduces herself by name like a person,
+    # and always answers honestly if asked whether she is an AI. Turn on (1) if your rules require it up front.
+    disclose_ai_in_greeting: bool = field(default_factory=lambda: os.getenv("DISCLOSE_AI_IN_GREETING", "0").strip() in ("1", "true", "yes"))
     # on_request: change language only when the caller asks (the agent offers once if they clearly speak another one).
     # auto: follow whatever language the caller speaks.
     language_switch: str = field(default_factory=lambda: (os.getenv("LANGUAGE_SWITCH", "on_request").strip().lower() or "on_request"))

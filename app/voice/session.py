@@ -213,11 +213,12 @@ class CallSession:
         if custom:
             if not name:  # "Hello {name} garu," -> "Hello,"
                 custom = re.sub(r"\s*\{name\}\s*(గారు|जी|ಅವರೇ|ji|garu)?", "", custom)
+                custom = re.sub(r"^(Hi|Hello),\s+(\{persona\} here)", r"\1, \2", custom)
             text = custom.replace("{name}", name.split()[0] if name else "").replace("{persona}", self.agent.persona_name) \
                 .replace("{company}", self.agent.company_name)
         else:
             text = default_opening(self.lang, self.agent.persona_name, self.agent.company_name, name)
-        if not opening_discloses_ai(text):  # compliance: always disclose AI
+        if settings.disclose_ai_in_greeting and not opening_discloses_ai(text):  # optional up-front AI disclosure
             text = default_opening(self.lang, self.agent.persona_name, self.agent.company_name, name)
         return re.sub(r"\s+([,!?.।])", r"\1", re.sub(r"\s+", " ", text)).strip()
 
@@ -352,6 +353,7 @@ class CallSession:
         note = ""
         cur = LANGUAGES[self.lang]["name"]
         if decision.switched:
+            self.natural.allow_ack_next = True
             note = f"\n[The customer asked for {cur}. Say a short yes in {cur} and reply in {cur} from now on.]"
         elif decision.offer:
             other = LANGUAGES[decision.offer]["name"]

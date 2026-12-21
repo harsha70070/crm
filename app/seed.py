@@ -110,7 +110,7 @@ REAL_ESTATE_AGENT = dict(
         "Which day and time suits them for a site visit? Offer two options.",
     ],
     stages=[
-        "Greet, say you are an AI assistant from Nest Homes, confirm they enquired about a home and ask if it's a good time",
+        "Greet as Priya from Nest Homes, confirm they enquired about a home and ask if it's a good time",
         "Find the city, area and type of home, chatting naturally",
         "Get a rough budget and timeline; pick the ONE best-fitting project and describe it in a line or two",
         "Answer questions from the facts and handle concerns briefly",
@@ -118,11 +118,11 @@ REAL_ESTATE_AGENT = dict(
         "Confirm the project, day and time once, mention the WhatsApp confirmation, and close warmly",
     ],
     opening_lines={
-        "en": "Hi {name}, this is {persona}, an AI assistant from {company}. You'd enquired about buying a home with us. Is this a good time to talk for two minutes?",
-        "hi": "नमस्ते {name} जी, मैं {persona}, {company} की AI असिस्टेंट बोल रही हूँ। आपने हमारे यहाँ घर लेने के बारे में पूछा था। क्या अभी दो मिनट बात हो सकती है?",
-        "te": "నమస్తే {name} గారు, నేను {persona}, {company} నుండి AI అసిస్టెంట్‌ని. మీరు మా దగ్గర ఇల్లు కొనడం గురించి ఎంక్వైరీ చేశారు. ఇప్పుడు రెండు నిమిషాలు మాట్లాడవచ్చా?",
-        "kn": "ನಮಸ್ಕಾರ {name} ಅವರೇ, ನಾನು {persona}, {company} ಕಡೆಯಿಂದ AI ಅಸಿಸ್ಟೆಂಟ್. ನೀವು ನಮ್ಮಲ್ಲಿ ಮನೆ ತಗೊಳ್ಳೋ ಬಗ್ಗೆ ವಿಚಾರಿಸಿದ್ರಿ. ಈಗ ಎರಡು ನಿಮಿಷ ಮಾತಾಡಬಹುದಾ?",
-        "ta": "வணக்கம் {name}, நான் {persona}, {company} சார்பா பேசுற AI அசிஸ்டன்ட். நீங்க எங்ககிட்ட வீடு வாங்குறது பத்தி விசாரிச்சிருந்தீங்க. இப்போ ஒரு ரெண்டு நிமிஷம் பேசலாமா?",
+        "en": "Hi {name}, {persona} here from {company}. You'd enquired about buying a home with us. Is now a good time to talk for a couple of minutes?",
+        "hi": "नमस्ते {name} जी, मैं {persona}, {company} से बात कर रही हूँ। आपने हमारे यहाँ घर लेने के बारे में पूछा था। अभी दो मिनट बात हो सकती है?",
+        "te": "నమస్తే {name} గారు, నేను {persona}, {company} నుండి మాట్లాడుతున్నాను. మీరు మా దగ్గర ఇల్లు కొనడం గురించి ఎంక్వైరీ చేశారు. ఇప్పుడు రెండు నిమిషాలు మాట్లాడొచ్చా?",
+        "kn": "ನಮಸ್ಕಾರ {name} ಅವರೇ, ನಾನು {persona}, {company} ಕಡೆಯಿಂದ ಮಾತಾಡ್ತಿದ್ದೀನಿ. ನೀವು ನಮ್ಮಲ್ಲಿ ಮನೆ ತಗೊಳ್ಳೋ ಬಗ್ಗೆ ವಿಚಾರಿಸಿದ್ರಿ. ಈಗ ಎರಡು ನಿಮಿಷ ಮಾತಾಡಬಹುದಾ?",
+        "ta": "வணக்கம் {name}, நான் {persona}, {company}ல இருந்து பேசுறேன். நீங்க எங்ககிட்ட வீடு வாங்குறது பத்தி விசாரிச்சிருந்தீங்க. இப்போ ஒரு ரெண்டு நிமிஷம் பேசலாமா?",
     },
     languages=["en", "hi", "te", "kn", "ta"],
     default_language="en",
@@ -148,6 +148,8 @@ REAL_ESTATE_AGENT = dict(
     transfer_number="",
 )
 
+OLD_EN_OPENING = ("Hi {name}, this is {persona}, an AI assistant from {company}. You'd enquired about buying a home with "
+                  "us. Is this a good time to talk for two minutes?")
 _UPGRADE_FIELDS = ("goal", "business_context", "qualification_questions", "stages", "opening_lines", "analysis_fields")
 
 
@@ -172,6 +174,9 @@ def ensure_starter_agents() -> bool:
                 # Tamil added for the Chennai project.
                 agent.languages = list(agent.languages or []) + ["ta"]
                 agent.opening_lines = {**(agent.opening_lines or {}), "ta": REAL_ESTATE_AGENT["opening_lines"]["ta"]}
+            if (agent.opening_lines or {}).get("en", "") == OLD_EN_OPENING:
+                agent.opening_lines = dict(REAL_ESTATE_AGENT["opening_lines"])
+                agent.stages = list(REAL_ESTATE_AGENT["stages"])
         if upgraded or db.scalar(select(Agent)):
             return False
         db.add(Agent(**REAL_ESTATE_AGENT))

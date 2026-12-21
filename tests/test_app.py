@@ -310,7 +310,7 @@ def test_real_estate_opening_without_name(client):
     from app.voice.session import CallSession
 
     agent = Agent(**REAL_ESTATE_AGENT)
-    for lang, expect in (("en", "Hi, this is Priya"), ("te", "నమస్తే, నేను Priya"), ("hi", "नमस्ते, मैं Priya")):
+    for lang, expect in (("en", "Hi, Priya here"), ("te", "నమస్తే, నేను Priya"), ("hi", "नमस्ते, मैं Priya")):
         s = CallSession(call_id=0, agent=agent, lead=None, transport=None, campaign_vars={})
         s.tracker.current = lang
         line = s._opening_line()

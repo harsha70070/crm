@@ -72,6 +72,17 @@ _ROBOTIC_RE = re.compile(
     re.IGNORECASE)
 
 
+# "సరే అండి," / "అవునా అండి." / "Okay," / "Got it." at the start of a reply. Fine now and then; robotic every time.
+_ACK_OPENER_RE = re.compile(
+    r"^\s*(?:"
+    r"(?:సరే|అవునా|ఓకే|అర్థమైంది|బాగుంది|ఆ|అలాగే)\s*(?:అండి)?"
+    r"|(?:okay|ok|got it|sure|great|alright|right|perfect|nice|i see|understood)"
+    r"|(?:ಸರಿ|ಹೌದಾ|ಓಕೆ|ಗೊತ್ತಾಯ್ತು)\s*(?:ರೀ)?"
+    r"|(?:जी|ठीक है|अच्छा|ओके|बढ़िया)(?:\s*जी)?"
+    r"|(?:சரிங்க|சரி|ஓகே|அப்படியா|புரிஞ்சது)"
+    r")\s*[,.!।]\s*", re.IGNORECASE)
+
+
 class Naturalizer:
     def __init__(self, sir_every_turns: int = 10 ** 6, caller_name: str = ""):  # never: people found it robotic
         self.caller_name = (caller_name or "").strip()
@@ -80,8 +91,12 @@ class Naturalizer:
         self._last_sir_turn = -99
         self._particle_used = False
 
+    allow_ack_next = False  # set after a language switch: "సరే అండి, తెలుగులో మాట్లాడుదాం" is natural there
+
     def new_turn(self) -> None:
         self._turn += 1
+        self._ack_ok = self._turn <= 2 or self.allow_ack_next or self._turn - getattr(self, "_last_ack_turn", -99) >= 4
+        self.allow_ack_next = False
         self._particle_used = False
         self._said_this_turn = 0
         self._open_sentence = False
@@ -91,6 +106,20 @@ class Naturalizer:
         """The sentence as it should be spoken; '' means skip it."""
         # Text arrives in pieces (a long sentence can be cut at a comma). A piece that continues a sentence
         # follows that sentence's keep/drop decision, so we never say half a sentence.
+        if not getattr(self, "_said_this_turn", 0) and not getattr(self, "_open_sentence", False):
+            m = _ACK_OPENER_RE.match(sentence)
+            if m:
+                if getattr(self, "_ack_ok", True):
+                    self._last_ack_turn = self._turn
+                else:
+                    rest = sentence[m.end():]
+                    while _ACK_OPENER_RE.match(rest):  # "Okay, got it." -> both go
+                        rest = rest[_ACK_OPENER_RE.match(rest).end():]
+                    tail = rest.strip()
+                    if not tail:  # the piece was only "సరే అండి,": skip it, the reply carries on in the next piece
+                        self._open_sentence = False
+                        return ""
+                    sentence = tail[0].upper() + tail[1:] if tail[:1].islower() and sentence.strip()[:1].isupper() else tail
         continuing = getattr(self, "_open_sentence", False)
         tail = _EMOJI_RE.sub("", sentence).rstrip()  # "Sure 😊" ends a sentence too
         self._open_sentence = bool(tail) and not tail.endswith((".", "!", "?", "।", "?")) and tail.endswith((",", ";", ":", "—", "-")) or (

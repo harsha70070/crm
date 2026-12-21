@@ -90,7 +90,7 @@ def test_real_estate_agent_tools_and_opening():
     sched = next(t for t in tools_for(agent) if t["name"] == "schedule_callback")
     assert "site_visit" in sched["parameters"]["properties"]["type"]["enum"]
     for lang, line in REAL_ESTATE_AGENT["opening_lines"].items():
-        assert opening_discloses_ai(line), lang
+        assert "AI" not in line, lang  # introduces herself like a person (honest if asked)
 
 
 def test_short_english_does_not_pull_out_of_indian_language():
@@ -242,3 +242,21 @@ def test_tamil():
     assert classify_short("ஆமா") == "continuer" and classify_short("ஒரு நிமிஷம்") == "hold" and classify_short("வேண்டாம்") == "negative"
     assert O.search("இனிமே கால் பண்ணாதீங்க") and is_line_check("ஹலோ ஹலோ")
     assert phrase("offer_switch", "ta") == "தமிழ்ல பேசலாமா?"
+
+
+def test_no_acknowledgement_at_the_start_of_every_reply():
+    from app.voice.naturalness import Naturalizer
+    n = Naturalizer()
+    out = []
+    for t in [["అవునా అండి. మీకు 2 BHK కావాలా?"], ["సరే అండి,", "3 BHK అంటే మంచి space."], ["సరే అండి, 90 lakhs budget."],
+              ["Okay, got it.", "Which day works?"]]:
+        n.new_turn(); out.append([n.clean(x) for x in t])
+    assert out[0][0].startswith("అవునా అండి")          # early in the call: fine
+    assert out[2][0] == "90 lakh budget." and out[3][0] == ""
+    n.allow_ack_next = True; n.new_turn()
+    assert n.clean("సరే అండి, తెలుగులోనే మాట్లాడుదాం.").startswith("సరే అండి")  # right after a language switch
+
+
+def test_greeting_sounds_like_a_person():
+    from app.seed import REAL_ESTATE_AGENT
+    assert all("AI" not in v for v in REAL_ESTATE_AGENT["opening_lines"].values())
