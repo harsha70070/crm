@@ -1,7 +1,7 @@
 """Small spoken-style clean-ups applied to every sentence before it is spoken.
 
 Language models love to call the caller "sir"/"madam" in every sentence and to stack "అండి"/"जी" on each clause.
-Real people don't: this keeps at most one sir/madam every few turns and one polite particle per turn.
+Real people don't: this drops sir/madam and keeps one polite particle per turn.
 """
 from __future__ import annotations
 
@@ -15,6 +15,46 @@ _PARTICLE_RE = re.compile(r"(?:,\s*)?(?<![" + _L + r"])(?:" + _PARTICLE + r")(?!
 _WRONG_IN_KANNADA = re.compile(r"\s*ಅಂಡಿ,?")  # Telugu "andi" written in Kannada script
 
 
+_EMOJI_RE = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F\u200d]")
+_URL_RE = re.compile(r"https?://\S+|www\.\S+", re.IGNORECASE)
+_SPOKEN = [  # written shorthand -> how people say it
+    (re.compile(r"(\d)\s*/\s*(\d)\s*BHK", re.I), r"\1 or \2 BHK"),
+    (re.compile(r"(?<=\d)\s*Cr\b\.?", re.I), " crore"), (re.compile(r"(?<=\d)\s*(L|Lac|Lacs|Lakhs?)\b\.?", re.I), " lakh"),
+    (re.compile(r"\bsq\.?\s*ft\b\.?", re.I), "square feet"), (re.compile(r"\bsq\.?\s*yds?\b\.?", re.I), "square yards"),
+    (re.compile(r"\be\.g\.,?", re.I), "for example"), (re.compile(r"\bapprox\.?", re.I), "about"),
+    (re.compile(r"\s&\s"), " and "),
+]
+_RANGE_WORD = {"te": " నుండి ", "hi": " से ", "kn": " ರಿಂದ ", "en": " to "}
+
+
+def spoken_text(s: str) -> str:
+    """Remove what can't be spoken (markdown, list markers, emojis, links) and expand written shorthand."""
+    from app.voice.languages import detect_script_language
+
+    s = re.sub(r"^\s*(great|good|excellent|nice) question[!.,]?\s*", "", s, flags=re.I)
+    s = re.sub(r"^\s*(thank you|thanks) for (your patience|asking)[!.,]?\s*", "", s, flags=re.I)
+    s = _URL_RE.sub("", s)
+    s = _EMOJI_RE.sub("", s)
+    s = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", s)                         # [text](link)
+    lines = []
+    for line in s.split("\n"):
+        line = re.sub(r"^\s*(?:[-*•▪●]|\d{1,2}[.)])\s+", "", line).strip()  # list markers
+        if line:
+            lines.append(line)
+    s = ""
+    for line in lines:  # list items become a spoken list: "A, B, C"
+        s = line if not s else (s + (" " if s[-1] in ".!?।:" else ", ") + line)
+    s = re.sub(r"(?<=[:,;])\s*\d{1,2}[.)]\s+", " ", s)                       # "projects: 1. A, 2. B"
+    s = re.sub(r"[*_`#>]+", "", s)                                        # markdown
+    for rx, rep in _SPOKEN:
+        s = rx.sub(rep, s)
+    from app.voice.languages import _word_script
+
+    indic = [c for c in (_word_script(w) for w in s.split()) if c]
+    lang = detect_script_language(s) or (max(set(indic), key=indic.count) if indic else "en")
+    return re.sub(r"(?<=\d)\s*[-–]\s*(?=\d)", _RANGE_WORD.get(lang, " to "), s)
+
+
 def _tidy(s: str) -> str:
     s = re.sub(r"\s+([,.!?।])", r"\1", s)
     s = re.sub(r",\s*([.!?।])", r"\1", s)
@@ -22,8 +62,18 @@ def _tidy(s: str) -> str:
     return re.sub(r"\s{2,}", " ", s).strip()
 
 
+# Call-centre lines that make an agent sound like a bot. Dropped when they trail another sentence in the same reply.
+_ROBOTIC_RE = re.compile(
+    r"anything else (i|we) can (help|assist)|is there anything else|thank you for your patience|i understand your concern|"
+    r"great question|as per your requirement|as an ai( language model)?|i hope this helps|feel free to|"
+    r"how (else )?(may|can) i (help|assist)|"
+    r"और\s+(कोई|कुछ)\s+मदद|कुछ\s+और\s+जानना|ఇంకా\s+ఏమైనా\s+సహాయం|ఇంకేమైనా\s+సహాయం|వేరే\s+ఏమైనా\s+సహాయం|"
+    r"ಬೇರೆ\s+ಏನಾದರೂ\s+ಸಹಾಯ|ಇನ್ನೇನಾದರೂ\s+ಸಹಾಯ|ಇನ್ನೇನಾದರೂ\s+ಕೇಳ",
+    re.IGNORECASE)
+
+
 class Naturalizer:
-    def __init__(self, sir_every_turns: int = 6):
+    def __init__(self, sir_every_turns: int = 10 ** 6):  # never: people found it robotic
         self.sir_every = sir_every_turns
         self._turn = 0
         self._last_sir_turn = -99
@@ -32,8 +82,19 @@ class Naturalizer:
     def new_turn(self) -> None:
         self._turn += 1
         self._particle_used = False
+        self._said_this_turn = 0
 
     def clean(self, sentence: str) -> str:
+        """The sentence as it should be spoken; '' means skip it."""
+        if getattr(self, "_said_this_turn", 0) and _URL_RE.search(sentence):
+            return ""  # "You can also see www..." can't be said on a call: drop the sentence
+        sentence = _URL_RE.sub("our website", sentence) if _URL_RE.search(sentence) else sentence
+        sentence = spoken_text(sentence)
+        if not sentence.strip():
+            return ""
+        if getattr(self, "_said_this_turn", 0) and _ROBOTIC_RE.search(sentence):
+            return ""
+        self._said_this_turn = getattr(self, "_said_this_turn", 0) + 1
         out = _WRONG_IN_KANNADA.sub("", sentence)
 
         def sir(m: re.Match) -> str:

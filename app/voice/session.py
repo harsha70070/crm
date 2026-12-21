@@ -28,7 +28,7 @@ from app.db import db_session
 from app.events import bus
 from app.models import Agent, Call, Lead, utcnow
 from app.voice.languages import (LANGUAGES, OPT_OUT_PATTERNS, VOICEMAIL_PATTERNS, LanguageTracker, asks_language_change,
-                                 classify_short, detect_script_language, is_noise_word, voice_for)
+                                 classify_short, detect_script_language, is_line_check, is_noise_word, voice_for)
 from app.voice.llm.base import create_llm
 from app.voice.phrases import default_opening, phrase
 from app.voice.naturalness import Naturalizer
@@ -260,6 +260,13 @@ class CallSession:
         text = (text or "").strip()
         if not text or self.ended:
             return
+        if self.stt and self._user_turns >= 1 and is_line_check(text) and not self.is_speaking:
+            # "Hello? Hello?" mid-call: answer at once instead of waiting for the AI, then repeat the last question.
+            self._last_activity = time.monotonic()
+            await self._emit({"type": "user_signal", "kind": "line_check", "text": text})
+            again = self._last_question_text()
+            await self._say(phrase("i_hear_you", self.lang) + (" " + again if again else ""), record=True)
+            return
         short = classify_short(text) if self.stt else None
         ack_note = ""
         if short:
@@ -359,6 +366,12 @@ class CallSession:
         self._last_activity = time.monotonic()
         await self._say(phrase("take_your_time", self.lang), record=True)
 
+    def _last_question_text(self) -> str:
+        last = next((m.get("content") or "" for m in reversed(self.messages) if m.get("role") == "assistant"), "")
+        if not last.rstrip().endswith(("?", "?")):
+            return ""
+        return re.split(r"(?<=[.!।])\s+", last.strip())[-1]
+
     def _last_question_kind(self) -> str:
         """'yesno', 'open' or 'none' for the agent's last turn."""
         last = next((m.get("content") or "" for m in reversed(self.messages) if m.get("role") == "assistant"), "")
@@ -428,14 +441,16 @@ class CallSession:
                         sentences, buf = self._split_sentences(buf)
                         for s in sentences:
                             s = self.natural.clean(s)
-                            spoken.append(s)
-                            await self._enqueue(s)
+                            if s:
+                                spoken.append(s)
+                                await self._enqueue(s)
                     elif ev["type"] == "tool_call":
                         tool_calls.append(ev)
                 if buf.strip():
                     s = self.natural.clean(buf.strip())
-                    spoken.append(s)
-                    await self._enqueue(s)
+                    if s:
+                        spoken.append(s)
+                        await self._enqueue(s)
                 if spoken:
                     round_text = " ".join(spoken)
                 if round_text.strip():

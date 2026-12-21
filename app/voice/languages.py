@@ -90,6 +90,9 @@ OPT_OUT_PATTERNS = re.compile(
         r"call\s+mat\s+kar", r"phone\s+mat\s+kar", r"कॉल\s+मत", r"फ़?फोन\s+मत", r"दोबारा\s+मत",
         r"call\s+cheyya(ka|k)", r"phone\s+cheyya(ka|k)", r"కాల్\s+చేయకండి", r"ఫోన్\s+చేయకండి", r"మళ్ళీ\s+చేయకండి",
         r"call\s+madbed", r"phone\s+madbed", r"ಕಾಲ್\s+ಮಾಡಬೇಡಿ", r"ಫೋನ್\s+ಮಾಡಬೇಡಿ",
+        r"కాల్\s+చేయొద్దు", r"ఫోన్\s+చేయొద్దు", r"కాల్\s+చెయ్యొద్దు", r"ఫోన్\s+చెయ్యొద్దు", r"call\s+cheyyoddu",
+        r"ಕಾಲ್\s+ಮಾಡ್ಬೇಡಿ", r"ಫೋನ್\s+ಮಾಡ್ಬೇಡಿ", r"call\s+madbedi", r"फ़?फोन\s+मत\s+करना", r"कॉल\s+मत\s+करना",
+        r"remove\s+me\s+from", r"unsubscribe", r"do\s*n[o']?t\s+disturb", r"take\s+me\s+off",
     ]),
     re.IGNORECASE,
 )
@@ -99,7 +102,9 @@ VOICEMAIL_PATTERNS = re.compile(
         r"leave\s+(a|your)\s+message", r"after\s+the\s+(tone|beep)", r"voice\s*mail", r"is\s+not\s+available",
         r"switched\s+off", r"not\s+reachable", r"out\s+of\s+(network\s+)?coverage", r"currently\s+busy",
         r"संदेश\s+छोड़", r"उपलब्ध\s+नहीं", r"स्विच\s+ऑफ", r"पहुंच\s+से\s+बाहर",
-        r"అందుబాటులో\s+లేరు", r"స్విచ్\s+ఆఫ్", r"ಲಭ್ಯವಿಲ್ಲ", r"ಸ್ವಿಚ್\s+ಆಫ್",
+        r"అందుబాటులో\s+లే", r"స్విచ్\s+ఆఫ్", r"ಲಭ್ಯವಿಲ್ಲ", r"ಸ್ವಿಚ್\s+ಆಫ್",
+        r"number\s+you\s+(have\s+)?dial", r"person\s+you\s+are\s+calling", r"आप\s+जिस\s+नंबर", r"मेलबॉक्स",
+        r"మీరు\s+డయల్\s+చేసిన", r"ನೀವು\s+ಕರೆ\s+ಮಾಡಿದ", r"ನೀವು\s+ಡಯಲ್\s+ಮಾಡಿದ",
     ]),
     re.IGNORECASE,
 )
@@ -182,13 +187,25 @@ _CONTINUERS = {"hmm", "hm", "hmmm", "mm", "mmm", "mhm", "mmhmm", "mm-hmm", "uh-h
                "ఆ", "హా", "హ", "హ్మ్", "హూ", "ఊ", "సరే", "అవును", "ఓకే", "ఓ", "ಹಾ", "ಹ್ಮ್", "ಹೂಂ", "ಹೂ", "ಸರಿ", "ಹೌದು",
                "ಓಕೆ", "हाँ", "हां", "हा", "हम्म", "हं", "हूँ", "अच्छा", "ठीक", "ठीक है", "ओके", "जी", "हम"}
 _HESITATIONS = {"um", "umm", "ummm", "uh", "uhh", "uhm", "er", "erm", "ah", "aah", "ahh", "eh", "matlab", "woh", "wo",
-                "ante", "adhi", "ade", "andre", "उम्म", "अ", "आ", "मतलब", "वो", "అంటే", "అదీ", "అది", "ಅಂದ್ರೆ", "ಅದು", "ಅ"}
-_HOLD_RE = re.compile(r"^\W*(wait|hold on|one (sec|second|minute|min)|just a (sec|second|minute)|give me a (sec|second|minute)|"
+                "ante", "adhi", "ade", "andre", "उम्म", "उम", "अं", "ऊं", "अ", "आ", "मतलब", "वो", "అంటే", "అదీ", "అది", "ఉమ్",
+                "ఉం", "అం", "ఏ", "ఆం", "ಅಂದ್ರೆ", "ಅದು", "ಅ", "ಉಮ್", "ಅಂ", "ಏ"}
+_HOLD_RE = re.compile(r"^\W*((no|oh|arey|are|aa|haan|ha|ok|okay)[\s,]+)?(wait|hold on|one (sec|second|minute|min)|just a (sec|second|minute)|give me a (sec|second|minute)|"
                       r"ek (minute|second|min)|ruko|rukiye|ruk jao|ఒక్క నిమిషం|ఆగండి|ఆగు|ಒಂದ್? ?ನಿಮಿಷ|ಒಂದು ನಿಮಿಷ|ಇರಿ|"
                       r"एक मिनट|रुको|रुकिए)(?=[\s,.!?।]|$).{0,20}$", re.IGNORECASE)
 _PARTICLES = {"andi", "ji", "please", "sir", "madam", "ree", "అండి", "జీ", "ರೀ", "जी", "సార్", "ಸರ್"}
 _NEGATIVES = {"no", "nope", "nah", "nahi", "nahin", "ledu", "vaddu", "illa", "beda", "mm-mm", "uh-uh", "nuh-uh",
               "లేదు", "వద్దు", "ಇಲ್ಲ", "ಬೇಡ", "नहीं", "नही", "ना"}
+
+
+_LINE_CHECK_RE = re.compile(
+    r"^\W*((hello|hallo|helo|halo|హలో|ಹಲೋ|हैलो|हेलो)\W*){1,4}$|can\s+you\s+hear\s+me|are\s+you\s+there|"
+    r"(sun|sunai)\s*(rahe|rahi|de)|सुनाई\s+दे|सुन\s+रह|వినిపిస్తుందా|వినిపిస్తోందా|ఉన్నారా|ಕೇಳಿಸ್ತಿದ|ಕೇಳಿಸುತ್ತ|ಇದ್ದೀರಾ",
+    re.IGNORECASE)
+
+
+def is_line_check(text: str) -> bool:
+    """'Hello? Hello?' / 'can you hear me?' in the middle of a call."""
+    return bool(_LINE_CHECK_RE.search(text.strip())) and len(text.split()) <= 6
 
 
 def classify_short(text: str) -> str | None:

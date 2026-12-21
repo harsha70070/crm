@@ -131,7 +131,7 @@ def test_sir_madam_not_in_every_sentence():
     out = []
     for t in ["Okay sir, got it.", "Sure madam, 2 BHK from 95 lakh, madam.", "సరే అండి సార్, అర్థమైంది అండి.", "ಸರಿ ಸರ್ ಅಂಡಿ, ಗೊತ್ತಾಯ್ತು."]:
         n.new_turn(); out.append(n.clean(t))
-    assert out[0] == "Okay sir, got it."                     # one is fine
+    assert out[0] == "Okay, got it."                         # never sir/madam
     assert "madam" not in out[1].lower() and out[1].startswith("Sure, 2 BHK")
     assert "సార్" not in out[2] and out[2].count("అండి") == 1
     assert "ಸರ್" not in out[3] and "ಅಂಡಿ" not in out[3]
@@ -160,3 +160,23 @@ def test_stt_url_uses_real_sarvam_vad_settings():
     q = parse_qs(urlparse(realtime_url(16000, noise_filter=True, keyterms=["Nest Greens", "Tellapur"])).query)
     assert q["threshold"] == ["0.5"] and q["min_speech_duration_ms"] == ["300"] and q["mode"] == ["verbatim"]
     assert "Tellapur" in q["keyterms"][0] and "positive_speech_threshold" not in q
+
+
+def test_spoken_text_cleanup():
+    from app.voice.naturalness import Naturalizer
+    n = Naturalizer(); n.new_turn()
+    assert n.clean("**Nest Greens**: 2/3 BHK, 1,250-1,350 sq ft from ₹88 L 😊") == \
+        "Nest Greens: 2 or 3 BHK, 1,250 to 1,350 square feet from ₹88 lakh"
+    assert n.clean("Is there anything else I can help you with?") == ""          # trailing bot line dropped
+    n.new_turn()
+    assert "Nest Meadows, Sarjapur Road, Nest Habitat" in n.clean("तीन प्रोजेक्ट हैं:\n1. Nest Meadows, Sarjapur Road\n2. Nest Habitat")
+    assert "से" in n.clean("2 BHK 1,180-1,300 sq ft है")
+    n.new_turn()
+    assert n.clean("Is there anything else I can help you with?")                  # alone it's still said
+
+
+def test_guard_rails_in_all_languages():
+    from app.voice.languages import OPT_OUT_PATTERNS as O, VOICEMAIL_PATTERNS as V, is_line_check
+    assert all(O.search(x) for x in ["మళ్ళీ కాల్ చేయొద్దు", "ಮತ್ತೆ ಕಾಲ್ ಮಾಡ್ಬೇಡಿ", "mujhe dobara call mat karna", "remove me from your list"])
+    assert all(V.search(x) for x in ["మీరు డయల్ చేసిన నంబర్ ప్రస్తుతం అందుబాటులో లేదు", "The number you have dialled is switched off"])
+    assert is_line_check("Hello? Hello?") and is_line_check("వినిపిస్తుందా?") and not is_line_check("hello I want a 3 BHK in Whitefield please")
