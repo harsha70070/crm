@@ -53,6 +53,9 @@ async def lifespan(app: FastAPI):
             log.info("Seeded demo data")
     from app.seed import ensure_starter_agents
 
+    from app.voice.isolation import start_background_load
+
+    start_background_load()  # voice isolation model downloads in the background (if licensed)
     if ensure_starter_agents():
         log.info("Created the starter real estate agent")
     if not (settings.admin_token or settings.admin_password) and not settings.public_base_url.startswith("http://localhost"):

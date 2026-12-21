@@ -1337,6 +1337,13 @@
         ${[["Listening (speech to text)", p.stt], ["Speaking (text to speech)", p.tts], ["AI brain", p.llm], ["Phone line", p.telephony]].map(([k, v]) =>
           `<div style="display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)"><span>${k}</span><span class="small" style="color:${ok(v) ? "var(--good)" : "var(--warn)"};text-align:right">${esc(v)}</span></div>`).join("")}
         ${browser ? "" : `<button class="btn mt" id="diag">${icon("plug")}Check connections</button><div id="diag-out" class="small" aria-live="polite"></div>`}</div></section>
+      ${browser ? "" : (() => { const vi = h.voice_isolation || {}; return `<section class="panel"><div class="panel-head"><h2>Hear only the caller</h2></div><div class="panel-body small">
+        <p style="margin-top:0">${vi.on ? `<b style="color:var(--good)">Voice isolation on</b> (${esc(vi.provider)}). TV, people nearby and street noise are removed before Priya listens.`
+          : `<b style="color:var(--warn)">Basic filtering.</b> Priya ignores voices much quieter than the caller and sneeze/cough sounds. For TV and people talking right next to the caller, turn on voice isolation (the same kind of model LiveKit, Vapi and Retell use).`}</p>
+        ${vi.on ? "" : `<ol class="steps" style="margin:0">
+          <li><b>Create a free ai-coustics account</b> <span class="muted">at developers.ai-coustics.com (30-day free trial, no card) and create an SDK key.</span></li>
+          <li><b>In Cloudflare</b> <span class="muted">add a Secret <code class="env">AIC_SDK_LICENSE</code> with that key. Calls use it from the next minute.</span></li></ol>
+          ${vi.detail && /:/.test(vi.detail) ? `<p class="muted" style="margin:8px 0 0">Status: ${esc(vi.detail)}</p>` : ""}`}</div></section>`; })()}
       ${browser ? "" : `<section class="panel"><div class="panel-head"><h2>Booking alerts</h2></div><div class="panel-body small">
         <p style="margin-top:0">${(h.alerts || []).length ? `<b style="color:var(--good)">On</b> (${esc(h.alerts.join(" and "))}). Your phone gets a notification the moment a caller books a site visit or asks for a callback.`
           : `<b style="color:var(--warn)">Off.</b> Get a notification on your phone the moment a caller books a site visit or asks for a callback.`}</p>

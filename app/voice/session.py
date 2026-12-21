@@ -152,6 +152,8 @@ class CallSession:
         self._held_lang: str | None = None
         self._held_task: asyncio.Task | None = None
         self._utt_levels: list[float] = []      # loudness of the current utterance's frames
+        self._gate = None                        # LevelGate (audio calls)
+        self._iso = None                         # VoiceIsolator when AIC_SDK_LICENSE is set
         self._caller_levels: list[float] = []   # loudness of the caller's own accepted utterances
         self._tts_slots = asyncio.Semaphore(3)
         self._nudge_task: asyncio.Task | None = None
@@ -196,6 +198,12 @@ class CallSession:
                                   self._on_partial, self._on_final)
             # Key terms (project names) are NOT sent: live tests showed they pull unclear speech towards them
             # ("Chennai" heard as "Nest Homes"). keyterms_for() is kept for when that improves.
+            # Hear only the caller: voice isolation (if licensed) or the adaptive level gate, before speech-to-text.
+            from app.voice.isolation import LevelGate, VoiceIsolator, isolation_enabled
+
+            self._gate = LevelGate(self.transport.sample_rate)
+            if isolation_enabled():
+                self._iso = VoiceIsolator(self.transport.sample_rate, self._to_stt, asyncio.get_running_loop())
             # Connect the listener while the greeting is being voiced: the caller hears Priya ~1.5 s sooner.
             # Audio that arrives meanwhile is queued and sent as soon as the connection is up.
             stt_ready = asyncio.create_task(self.stt.start())
@@ -231,6 +239,8 @@ class CallSession:
         self.ended = True
         self.end_reason = reason
         ACTIVE_SESSIONS.pop(self.call_id, None)
+        if self._iso is not None:
+            self._iso.close()
         current = asyncio.current_task()
         for t in (self._response_task, self._watchdog_task):
             if t and not t.done() and t is not current:
@@ -272,10 +282,17 @@ class CallSession:
             await asyncio.sleep(remaining)
 
     # ------------------------------------------------------------------ input
-    def on_audio(self, pcm16: bytes) -> None:
+    def _to_stt(self, pcm16: bytes) -> None:
         if self.stt and not self.ended:
             self.stt.push(pcm16)
+
+    def on_audio(self, pcm16: bytes) -> None:
+        if self.stt and not self.ended:
             level = _rms(pcm16)
+            if self._iso is not None and self._iso.active:
+                self._iso.push(pcm16)                       # model keeps only the caller's voice
+            else:
+                self._to_stt(self._gate.process(pcm16, level) if self._gate else pcm16)
             if level > 250:  # speech-ish frames since the last finished utterance, for the near/far voice check
                 self._utt_levels.append(level)
                 if len(self._utt_levels) > 1500:
@@ -289,7 +306,8 @@ class CallSession:
         # Barge-in: caller is talking over the agent. A horn or a lone "okay"/"hmm" heard over the agent's voice is
         # not an interruption: wait for real words.
         kind = classify_short(text)
-        if self.is_speaking and (kind in ("negative", "hold") or (len(text.strip()) >= 8 and kind is None)):
+        if self.is_speaking and (kind in ("negative", "hold") or (len(text.strip()) >= 8 and kind is None)) \
+                and not self._sounds_far():
             await self.barge_in()
         await self._emit({"type": "partial", "text": text, "lang": lang})
 
@@ -404,6 +422,14 @@ class CallSession:
             self._response_task.cancel()
         self._response_task = asyncio.create_task(self._respond())
 
+    def _sounds_far(self) -> bool:
+        """Is the speech we're hearing right now much quieter than the caller (a TV, someone nearby)?"""
+        if len(self._caller_levels) < 2 or len(self._utt_levels) < 5:
+            return False
+        import numpy as np
+
+        return float(np.percentile(self._utt_levels, 75)) < 0.3 * float(np.median(self._caller_levels))
+
     def _is_background(self, text: str, stt_lang: str | None) -> bool:
         """Someone near the caller (a TV, people talking behind them), not the caller.
 
@@ -430,6 +456,8 @@ class CallSession:
                 return True
         if not foreign and len(text.split()) >= 2:
             self._caller_levels = (self._caller_levels + [level])[-12:]
+            if self._gate is not None and len(self._caller_levels) >= 2:
+                self._gate.set_caller_level(float(np.median(self._caller_levels)))  # np imported above
         return False
 
     async def _handle_short(self, text: str, kind: str) -> tuple[bool, str]:

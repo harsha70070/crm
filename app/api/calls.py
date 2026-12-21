@@ -227,6 +227,7 @@ def health():
         "auth_mode": __import__("app.auth", fromlist=["auth_mode"]).auth_mode(),
         "timezone": settings.timezone,
         "alerts": __import__("app.alerts", fromlist=["channels"]).channels(),
+        "voice_isolation": __import__("app.voice.isolation", fromlist=["status"]).status(),
     }
 
 

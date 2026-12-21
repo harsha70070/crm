@@ -12,3 +12,4 @@ tzdata>=2024.1               # time zones on Windows (Asia/Kolkata)
 azure-cognitiveservices-speech>=1.40
 # dev / tests
 pytest>=8
+aic-sdk==4.0.0  # ai-coustics voice isolation (only used when AIC_SDK_LICENSE is set)

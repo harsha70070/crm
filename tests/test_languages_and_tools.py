@@ -266,3 +266,44 @@ def test_sneeze_and_cough_words_are_not_answers():
     from app.voice.languages import is_exclamation as e
     assert e("Hey!") and e("Hush!") and e("Achoo.") and e("hey hey")
     assert not e("Hey, I want a 3 BHK") and not e("Chennai") and not e("yes") and not e("haan") and not e("hello")
+
+
+def test_level_gate_turns_down_far_voices_but_keeps_the_caller():
+    import numpy as np
+    from app.voice.isolation import LevelGate
+
+    def frame(amp):
+        t = np.arange(320) / 16000
+        return (amp * np.sin(2 * np.pi * 220 * t)).astype(np.int16).tobytes()
+
+    def rms(b):
+        a = np.frombuffer(b, dtype=np.int16).astype(np.float32)
+        return float(np.sqrt(np.mean(a * a)))
+
+    g = LevelGate(16000)
+    far = frame(500)
+    assert g.process(far, rms(far)) == far                      # caller level unknown yet: untouched
+    g.set_caller_level(4000.0)
+    for _ in range(30):                                          # 0.6 s of TV-level sound: turned down
+        out = g.process(far, rms(far))
+    assert rms(out) < 0.2 * rms(far)
+    near = frame(5000)
+    assert g.process(near, rms(near)) == near                    # the caller: untouched
+    soft = frame(400)                                            # the caller's soft word ending right after
+    assert g.process(soft, rms(soft)) == soft                    # inside the 400 ms hold: untouched
+
+
+def test_voice_isolation_off_without_license_and_safe_without_model(monkeypatch):
+    import asyncio
+    from app.voice import isolation
+
+    monkeypatch.delenv("AIC_SDK_LICENSE", raising=False)
+    assert not isolation.isolation_enabled() and isolation.status()["on"] is False
+    monkeypatch.setenv("AIC_SDK_LICENSE", "test-key")
+    monkeypatch.setattr(isolation, "_MODEL", None)
+    monkeypatch.setattr(isolation, "start_background_load", lambda: None)
+    got = []
+    iso = isolation.VoiceIsolator(16000, got.append, asyncio.new_event_loop())
+    assert not iso.active
+    iso.push(b"\x01\x00" * 320)
+    assert got == [b"\x01\x00" * 320]                            # no model yet: audio passes straight through
