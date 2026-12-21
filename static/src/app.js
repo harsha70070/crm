@@ -44,6 +44,8 @@
     target: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 12h.01",
     plus: "M12 5v14M5 12h14", upload: "M12 16V4M7 9l5-5 5 5M4 20h16", play: "M7 4l13 8-13 8z", pause: "M8 5v14M16 5v14",
     mic: "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3", x: "M6 6l12 12M18 6L6 18",
+    eye: "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
+    eyeOff: "M3 3l18 18M10.6 5.1A10.8 10.8 0 0 1 12 5c6.5 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6C3.9 8.4 2 12 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2",
     end: "M3 15c5-5 13-5 18 0l-3 3-3-2v-2a10 10 0 0 0-6 0v2l-3 2z",
     search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-3.5-3.5", replay: "M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5",
     sun: "M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4",
@@ -171,27 +173,39 @@
     try { mode = (await (await fetch("/api/health")).json()).auth_mode || "token"; } catch (e) { /* keep token */ }
     const ov = document.createElement("div"); ov.className = "overlay center";
     ov.innerHTML = mode === "password"
-      ? `<form class="modal" autocomplete="on"><h2>Sign in to NestWeb CRM</h2>
-        <label class="f"><span>Username</span><input type="text" name="u" required autocomplete="username" autocapitalize="none" spellcheck="false"></label>
-        <label class="f"><span>Password</span><input type="password" name="p" required autocomplete="current-password"></label>
-        <p class="small" id="login-err" role="alert" style="color:var(--bad);min-height:1.2em;margin:0 0 8px"></p>
-        <button class="btn primary">Sign in</button><p class="muted small" style="margin:10px 0 0">You'll stay signed in on this device for 30 days.</p></form>`
+      ? `<form class="login" method="post" action="/api/login" autocomplete="on">
+        <div class="login-brand"><span class="login-logo" aria-hidden="true">${icon("live")}</span><b>NestWeb CRM</b></div>
+        <h2>Welcome back</h2><p class="muted">Sign in to see your calls, leads and AI agents.</p>
+        <label class="f" for="login-username"><span>Username</span>
+          <input type="text" id="login-username" name="username" required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="text"></label>
+        <label class="f" for="login-password"><span>Password</span>
+          <span class="pw-wrap"><input type="password" id="login-password" name="password" required autocomplete="current-password">
+          <button type="button" class="pw-toggle" aria-label="Show password" aria-pressed="false">${icon("eye")}</button></span></label>
+        <p class="login-err" id="login-err" role="alert"></p>
+        <button class="btn primary login-go" type="submit">Sign in</button>
+        <p class="muted small login-note">You'll stay signed in on this device for 30 days.</p></form>`
       : `<form class="modal"><h2>Sign in</h2><p class="muted small">This server is protected. Enter the admin token (ADMIN_TOKEN in Cloudflare).</p>
         <label class="f"><span>Admin token</span><input type="text" name="t" required autocomplete="off"></label><button class="btn primary">Continue</button></form>`;
+    if (mode === "password") ov.classList.add("login-screen");
     document.body.appendChild(ov);
+    const pw = $("#login-password", ov), tg = $(".pw-toggle", ov);
+    if (tg) tg.onclick = () => { const show = pw.type === "password"; pw.type = show ? "text" : "password";
+      tg.setAttribute("aria-pressed", String(show)); tg.setAttribute("aria-label", show ? "Hide password" : "Show password");
+      tg.innerHTML = icon(show ? "eyeOff" : "eye"); pw.focus(); };
     const done = (tok) => { API.token = tok; try { localStorage.setItem("nestweb-token", tok); } catch (err) { /* ignore */ } ov.remove(); tokenAsked = false; route(); };
     $("form", ov).onsubmit = async (e) => {
       e.preventDefault();
       if (mode !== "password") return done(e.target.t.value.trim());
-      const btn = $("button", ov); btn.disabled = true; $("#login-err", ov).textContent = "";
+      const btn = $(".login-go", ov); btn.disabled = true; btn.textContent = "Signing in…"; $("#login-err", ov).textContent = "";
+      if (pw) pw.type = "password"; // so the browser offers to save it as a password
       try {
         const r = await fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ username: e.target.u.value, password: e.target.p.value }) });
+          body: JSON.stringify({ username: e.target.username.value, password: e.target.password.value }) });
         const j = await r.json().catch(() => ({}));
         if (r.ok && j.token) return done(j.token);
         $("#login-err", ov).textContent = j.error || "Couldn't sign in.";
       } catch (err) { $("#login-err", ov).textContent = "No connection. Try again."; }
-      btn.disabled = false;
+      btn.disabled = false; btn.textContent = "Sign in";
     };
   }
   function signOut() { try { localStorage.removeItem("nestweb-token"); } catch (e) { /* ignore */ } API.token = ""; location.hash = "#dashboard"; location.reload(); }
