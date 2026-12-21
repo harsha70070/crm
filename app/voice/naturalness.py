@@ -95,6 +95,8 @@ class Naturalizer:
             return ""
         if getattr(self, "_said_this_turn", 0) and _ROBOTIC_RE.search(sentence):
             return ""
+        if getattr(self, "_said_this_turn", 0) >= 3 and not sentence.rstrip().endswith(("?", "?")):
+            return ""  # on a call, 3 sentences is plenty: keep only a closing question after that
         self._said_this_turn = getattr(self, "_said_this_turn", 0) + 1
         out = _WRONG_IN_KANNADA.sub("", sentence)
 

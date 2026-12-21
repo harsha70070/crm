@@ -180,3 +180,15 @@ def test_guard_rails_in_all_languages():
     assert all(O.search(x) for x in ["మళ్ళీ కాల్ చేయొద్దు", "ಮತ್ತೆ ಕಾಲ್ ಮಾಡ್ಬೇಡಿ", "mujhe dobara call mat karna", "remove me from your list"])
     assert all(V.search(x) for x in ["మీరు డయల్ చేసిన నంబర్ ప్రస్తుతం అందుబాటులో లేదు", "The number you have dialled is switched off"])
     assert is_line_check("Hello? Hello?") and is_line_check("వినిపిస్తుందా?") and not is_line_check("hello I want a 3 BHK in Whitefield please")
+
+
+def test_live_call_findings():
+    from app.voice.languages import OPT_OUT_PATTERNS as O, LanguageTracker, detect_language_request
+    assert O.search("Marikalcheyodu.") and not O.search("tension cheyoddu")      # romanised Telugu opt-out
+    assert detect_language_request("Kannadali matadi.") == "kn"
+    t = LanguageTracker(current="te", allowed=["en", "te"])
+    assert t.update("Tell me about all your projects").offer == "en"          # one English sentence -> offer
+    assert t.update("My budget is thirty lakhs").lang == "en"                  # kept talking English = yes
+    t2 = LanguageTracker(current="en", allowed=["en", "te"])
+    t2.update("Can we talk in Telugu?")
+    assert t2.update("But yet be a mile accurate today").offer is None         # chosen language is final

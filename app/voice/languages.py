@@ -92,6 +92,8 @@ OPT_OUT_PATTERNS = re.compile(
         r"call\s+madbed", r"phone\s+madbed", r"ಕಾಲ್\s+ಮಾಡಬೇಡಿ", r"ಫೋನ್\s+ಮಾಡಬೇಡಿ",
         r"కాల్\s+చేయొద్దు", r"ఫోన్\s+చేయొద్దు", r"కాల్\s+చెయ్యొద్దు", r"ఫోన్\s+చెయ్యొద్దు", r"call\s+cheyyoddu",
         r"ಕಾಲ್\s+ಮಾಡ್ಬೇಡಿ", r"ಫೋನ್\s+ಮಾಡ್ಬೇಡಿ", r"call\s+madbedi", r"फ़?फोन\s+मत\s+करना", r"कॉल\s+मत\s+करना",
+        r"(call|phone|kal)\s*che+y+o+d+u", r"(call|phone|kal)\s*chey+akan?di", r"call\s+mat\s+karo",
+        r"phone\s+mat\s+karo", r"(call|phone|kal)\s*madbedi",
         r"remove\s+me\s+from", r"unsubscribe", r"do\s*n[o']?t\s+disturb", r"take\s+me\s+off",
     ]),
     re.IGNORECASE,
@@ -308,7 +310,9 @@ class LanguageTracker:
             if is_no(text):
                 self._declined.add(offered)
                 return LanguageDecision(self.current, False, "declined")
-            if is_yes(text) or (script_lang == offered and _meaningful_word_count(text) >= 2):
+            carried_on = (script_lang == offered and _meaningful_word_count(text) >= 2) or (
+                offered == "en" and not script_lang and _latin_word_count(text) >= 3)  # just kept talking in it
+            if is_yes(text) or carried_on:
                 return self._set(offered, before, "accepted the offer")
             self._declined.add(offered)  # they answered something else: don't keep asking
             return LanguageDecision(self.current, False)

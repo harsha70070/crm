@@ -508,6 +508,8 @@ class CallSession:
             self.outcome_hint = "transferred"
             await self.end("transferred" if ok else "transfer_requested")
         elif self._pending_end:
+            if not any(p.strip() for p in turn_text_parts):  # never hang up without a goodbye
+                await self._say(LANGUAGES[self.lang]["goodbye"], record=True)
             await self.end("agent_ended")
 
     async def _filler_after(self, delay: float) -> None:
