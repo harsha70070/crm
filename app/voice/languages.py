@@ -176,6 +176,44 @@ def is_noise_word(text: str) -> bool:
     return (len(words) == 1 and words[0] in _NOISE_WORDS) or (not words and len(text.strip()) <= 3)
 
 
+_CONTINUERS = {"hmm", "hm", "hmmm", "mm", "mmm", "mhm", "mmhmm", "mm-hmm", "uh-huh", "uhhuh", "uh huh", "ok", "okay",
+               "okey", "k", "yeah", "ya", "yes", "yep", "right", "sure", "haan", "han", "ha", "haa", "hā", "achha", "acha",
+               "accha", "theek", "theek hai", "ji", "aa", "avunu", "sare", "sari", "houdu", "howdu", "hoon", "hu",
+               "ఆ", "హా", "హ", "హ్మ్", "హూ", "ఊ", "సరే", "అవును", "ఓకే", "ఓ", "ಹಾ", "ಹ್ಮ್", "ಹೂಂ", "ಹೂ", "ಸರಿ", "ಹೌದು",
+               "ಓಕೆ", "हाँ", "हां", "हा", "हम्म", "हं", "हूँ", "अच्छा", "ठीक", "ठीक है", "ओके", "जी", "हम"}
+_HESITATIONS = {"um", "umm", "ummm", "uh", "uhh", "uhm", "er", "erm", "ah", "aah", "ahh", "eh", "matlab", "woh", "wo",
+                "ante", "adhi", "ade", "andre", "उम्म", "अ", "आ", "मतलब", "वो", "అంటే", "అదీ", "అది", "ಅಂದ್ರೆ", "ಅದು", "ಅ"}
+_HOLD_RE = re.compile(r"^\W*(wait|hold on|one (sec|second|minute|min)|just a (sec|second|minute)|give me a (sec|second|minute)|"
+                      r"ek (minute|second|min)|ruko|rukiye|ruk jao|ఒక్క నిమిషం|ఆగండి|ఆగు|ಒಂದ್? ?ನಿಮಿಷ|ಒಂದು ನಿಮಿಷ|ಇರಿ|"
+                      r"एक मिनट|रुको|रुकिए)(?=[\s,.!?।]|$).{0,20}$", re.IGNORECASE)
+_PARTICLES = {"andi", "ji", "please", "sir", "madam", "ree", "అండి", "జీ", "ರೀ", "जी", "సార్", "ಸರ್"}
+_NEGATIVES = {"no", "nope", "nah", "nahi", "nahin", "ledu", "vaddu", "illa", "beda", "mm-mm", "uh-uh", "nuh-uh",
+              "లేదు", "వద్దు", "ಇಲ್ಲ", "ಬೇಡ", "नहीं", "नही", "ना"}
+
+
+def classify_short(text: str) -> str | None:
+    """What a very short utterance is doing in the conversation:
+    continuer ("hmm", "okay", "haan": I'm listening / yes), hesitation ("um", "uh": I'm thinking),
+    hold ("wait", "one minute"), negative ("no", "mm-mm"). None for anything longer or contentful."""
+    t = text.strip().lower()
+    if _HOLD_RE.match(t):
+        return "hold"
+    words = [w.strip(".,!?।…-'\"") for w in t.split()]
+    words = [w for w in words if w]
+    if not words or len(words) > 3:
+        return None if words else "hesitation"
+    core = [w for w in words if w not in _PARTICLES] or words
+    words = core
+    joined = " ".join(words)
+    if joined in _NEGATIVES or all(w in _NEGATIVES for w in words):
+        return "negative"
+    if all(w in _HESITATIONS for w in words):
+        return "hesitation"
+    if joined in _CONTINUERS or all(w in _CONTINUERS or w in _HESITATIONS for w in words):
+        return "continuer"
+    return None
+
+
 def is_yes(text: str) -> bool:
     return bool(_YES_RE.match(text.strip()))
 

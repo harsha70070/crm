@@ -23,12 +23,13 @@ log = logging.getLogger("nestweb.stt.sarvam")
 CHUNK_MS = 100  # Sarvam recommends ~100 ms frames and rejects frames over 500 ms
 
 
-# Noise filter: a sound must be clearly speech-like and last a little longer before it counts as talking, and a
-# barge-in over the agent needs a bit more speech. Stops horns, clicks and road noise from becoming "okay".
-NOISE_FILTER = {"positive_speech_threshold": "0.8", "min_speech_frames": "4", "interrupt_min_speech_frames": "6"}
+# Noise filter (Sarvam Realtime VAD settings): a sound must be clearly speech-like (threshold, default 0.3) and last
+# a little longer (min_speech_duration_ms, default 250) before it counts as speech. Fewer horns and road noise
+# become "okay", while a real "hmm" (about 300-400 ms) still gets through.
+NOISE_FILTER = {"threshold": "0.5", "min_speech_duration_ms": "300"}
 
 
-def realtime_url(sample_rate: int, noise_filter: bool = False) -> str:
+def realtime_url(sample_rate: int, noise_filter: bool = False, keyterms: list[str] | None = None) -> str:
     base = settings.sarvam_base_url.rstrip("/").replace("https://", "wss://").replace("http://", "ws://")
     q = {
         "language_code": "auto",
@@ -43,6 +44,11 @@ def realtime_url(sample_rate: int, noise_filter: bool = False) -> str:
         q["model"] = settings.sarvam_stt_model
     if noise_filter:
         q.update(NOISE_FILTER)
+        # Keep "hmm", "um", "uh-huh" in the final transcript so the agent can react to them like a person would.
+        q["mode"] = "verbatim"
+        model = settings.sarvam_stt_model or "saaras:v4"
+        if keyterms and model.startswith("saaras:v4"):  # names of projects and places, spelled right
+            q["keyterms"] = json.dumps([k[:64] for k in keyterms[:50]], ensure_ascii=False)
     return f"{base}/speech-to-text-realtime/ws?{urlencode(q)}"
 
 
@@ -83,6 +89,7 @@ class SarvamSTTStream:
         self.allowed = set(languages or ["en"])
         self._on_partial = on_partial
         self._on_final = on_final
+        self.keyterms: list[str] = []
         self._buf = bytearray()
         self._queue: asyncio.Queue[bytes | None] = asyncio.Queue(maxsize=200)
         self._ws = None
@@ -97,9 +104,12 @@ class SarvamSTTStream:
         return lang if lang in self.allowed else None  # ignore detections outside the agent's languages
 
     async def _connect(self):
+        self._filtered = False
         if settings.stt_noise_filter:
             try:
-                return await self._open(realtime_url(self.sample_rate, noise_filter=True))
+                ws = await self._open(realtime_url(self.sample_rate, noise_filter=True, keyterms=self.keyterms))
+                self._filtered = True
+                return ws
             except Exception as e:  # the service refused the extra settings: carry on without them
                 log.warning("Sarvam STT noise filter settings not accepted (%s); connecting without them", e)
         return await self._open(realtime_url(self.sample_rate))
@@ -147,6 +157,23 @@ class SarvamSTTStream:
                 log.warning("Sarvam STT send stopped: %s", e)
 
     async def _receiver(self) -> None:
+        while not self._closed:
+            fallback = await self._receive_once()
+            if not fallback:
+                return
+            # The service rejected the noise-filter settings mid-session: reconnect without them, keep the call going.
+            log.warning("Sarvam STT: reconnecting without the noise filter settings")
+            self._filtered = False
+            try:
+                old, self._ws = self._ws, await self._open(realtime_url(self.sample_rate))
+                await old.close()
+            except Exception as e:
+                log.error("Sarvam STT reconnect failed: %s", e)
+                return
+
+    async def _receive_once(self) -> bool:
+        """Read messages until the socket ends. True means: retry without the noise filter."""
+        got_text = False
         try:
             async for raw in self._ws:
                 if isinstance(raw, bytes):
@@ -156,16 +183,22 @@ class SarvamSTTStream:
                     continue
                 kind, text, locale = parsed
                 if kind == "partial" and text:
+                    got_text = True
                     await self._on_partial(text, self._lang(locale))
                 elif kind == "final" and text:
+                    got_text = True
                     await self._on_final(text, self._lang(locale))
                 elif kind == "error":
                     log.error("Sarvam STT error: %s", text)
+                    if getattr(self, "_filtered", False) and not got_text:
+                        return True
                 elif kind == "warning":
                     log.warning("Sarvam STT: %s", text)
         except Exception as e:
             if not self._closed:
                 log.warning("Sarvam STT connection ended: %s", e)
+                return bool(getattr(self, "_filtered", False) and not got_text)
+        return False
 
     async def stop(self) -> None:
         if self._closed:

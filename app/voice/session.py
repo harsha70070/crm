@@ -28,7 +28,7 @@ from app.db import db_session
 from app.events import bus
 from app.models import Agent, Call, Lead, utcnow
 from app.voice.languages import (LANGUAGES, OPT_OUT_PATTERNS, VOICEMAIL_PATTERNS, LanguageTracker, asks_language_change,
-                                 detect_script_language, is_noise_word, voice_for)
+                                 classify_short, detect_script_language, is_noise_word, voice_for)
 from app.voice.llm.base import create_llm
 from app.voice.phrases import default_opening, phrase
 from app.voice.naturalness import Naturalizer
@@ -66,6 +66,21 @@ class TurnTiming:
     user_end: float = 0.0
     first_text: float | None = None
     first_audio: float | None = None
+
+
+def keyterms_for(agent) -> list[str]:
+    """Names the speech-to-text should spell right: company, persona, projects and areas in the business facts."""
+    text = agent.business_context or ""
+    terms = [agent.company_name or "", agent.persona_name or "", "BHK"]
+    terms += re.findall(r"\b(?:Nest|%s) [A-Z][a-z]+\b" % re.escape((agent.company_name or "Nest").split()[0]), text)
+    terms += re.findall(r"^\s*\d+\.\s+[^,]+,\s*([A-Z][A-Za-z ]{2,30}?)\s*[(:]", text, re.M)
+    terms += [c.title() for c in re.findall(r"^([A-Z]{4,})\s*$", text, re.M)]  # city headings, e.g. BENGALURU
+    out: list[str] = []
+    for t in terms:
+        t = t.strip()
+        if t and t not in out:
+            out.append(t)
+    return out[:50]
 
 
 _OPEN_QUESTION_RE = re.compile(
@@ -108,6 +123,8 @@ class CallSession:
         self.tracker.history.append(start_lang)
         self.llm = create_llm()
         self.natural = Naturalizer()
+        self._hold_until = 0.0
+        self._nudge_task: asyncio.Task | None = None
         self.llm_context: dict[str, Any] = {"persona": self.agent.persona_name, "company": self.agent.company_name}
         self.stt = None
         self.tts = None
@@ -146,6 +163,8 @@ class CallSession:
             await self.tts.warmup()
             self.stt = create_stt(self.transport.sample_rate, list(self.agent.languages or ["en"]),
                                   self._on_partial, self._on_final)
+            if hasattr(self.stt, "keyterms"):
+                self.stt.keyterms = keyterms_for(self.agent)
             await self.stt.start()
         with db_session() as db:
             call = db.get(Call, self.call_id)
@@ -228,7 +247,8 @@ class CallSession:
         self._last_activity = time.monotonic()
         # Barge-in: caller is talking over the agent. A horn or a lone "okay"/"hmm" heard over the agent's voice is
         # not an interruption: wait for real words.
-        if self.is_speaking and len(text.strip()) >= 8 and not is_noise_word(text):
+        kind = classify_short(text)
+        if self.is_speaking and (kind in ("negative", "hold") or (len(text.strip()) >= 8 and kind is None)):
             await self.barge_in()
         await self._emit({"type": "partial", "text": text, "lang": lang})
 
@@ -240,11 +260,12 @@ class CallSession:
         text = (text or "").strip()
         if not text or self.ended:
             return
-        if self.stt and is_noise_word(text) and not self._expects_answer():
-            # Background noise (a horn, traffic, someone nearby) often comes back from speech-to-text as a lone
-            # "okay"/"hmm". Only take it as an answer when the agent has just asked something and finished talking.
-            await self._emit({"type": "noise_ignored", "text": text})
-            return
+        short = classify_short(text) if self.stt else None
+        ack_note = ""
+        if short:
+            handled, ack_note = await self._handle_short(text, short)
+            if handled:
+                return
         self._timing = TurnTiming(user_end=time.monotonic())
         self._last_activity = time.monotonic()
         self._reprompts = 0
@@ -292,10 +313,59 @@ class CallSession:
         elif asks_language_change(text):
             names = ", ".join(LANGUAGES[l]["name"] for l in self.tracker.allowed if l in LANGUAGES)
             note = f"\n[The customer wants to change the language but didn't say which. Ask briefly: {names}?]"
-        self.messages.append({"role": "user", "content": text + note})
+        self.messages.append({"role": "user", "content": text + note + ack_note})
         if self._response_task and not self._response_task.done():
             self._response_task.cancel()
         self._response_task = asyncio.create_task(self._respond())
+
+    async def _handle_short(self, text: str, kind: str) -> tuple[bool, str]:
+        """React to "hmm", "um", "wait", "no" the way a person on the phone would.
+        Returns (handled, note): handled means no AI reply is needed; note goes to the AI with the caller's words."""
+        now = time.monotonic()
+        self._last_activity = now
+        agent_busy = self.is_speaking or now - self._speaking_until < 0.8
+        if kind == "hold":  # "wait", "one minute", "ఒక్క నిమిషం": stop and wait for them
+            if self.is_speaking:
+                await self.barge_in()
+            self._hold_until = now + 25
+            await self._emit({"type": "user_signal", "kind": kind, "text": text})
+            await self._say(phrase("sure_wait", self.lang), record=True)
+            return True, ""
+        if kind == "negative":
+            return False, ""  # "no" / "mm-mm" is a real answer or correction: stop and listen (normal turn)
+        if agent_busy:
+            # "hmm", "okay", "haan" while the agent talks means "I'm listening": keep talking, like people do.
+            await self._emit({"type": "user_signal", "kind": "backchannel", "text": text})
+            return True, ""
+        question = self._last_question_kind()
+        if kind == "hesitation" or (kind == "continuer" and question == "open"):
+            # "um...", or "hmm" after "which city?": they're thinking. Wait; say "take your time" if it goes on.
+            await self._emit({"type": "user_signal", "kind": "thinking", "text": text})
+            if self._nudge_task and not self._nudge_task.done():
+                self._nudge_task.cancel()
+            self._nudge_task = asyncio.create_task(self._thinking_nudge(now))
+            return True, ""
+        if question == "none":
+            return False, (f"\n[The caller just said '{text}' as an acknowledgement. Don't thank them or repeat yourself: "
+                           f"carry on naturally to the next step in one or two short sentences.]")
+        return False, ""  # "haan"/"okay" to a yes/no question is the answer
+
+    async def _thinking_nudge(self, since: float) -> None:
+        await asyncio.sleep(4.5)
+        if self.ended or self.is_speaking or self._last_activity > since + 0.1:
+            return
+        if self._response_task and not self._response_task.done():
+            return
+        self._last_activity = time.monotonic()
+        await self._say(phrase("take_your_time", self.lang), record=True)
+
+    def _last_question_kind(self) -> str:
+        """'yesno', 'open' or 'none' for the agent's last turn."""
+        last = next((m.get("content") or "" for m in reversed(self.messages) if m.get("role") == "assistant"), "")
+        if not last.rstrip().endswith(("?", "?")):
+            return "none"
+        question = re.split(r"(?<=[.!।])\s+", last.strip())[-1]
+        return "open" if _OPEN_QUESTION_RE.search(question) else "yesno"
 
     def _expects_answer(self) -> bool:
         """True when the agent has finished speaking and its last turn asked the caller something."""
@@ -537,6 +607,9 @@ class CallSession:
                 continue
             busy = self.is_speaking or (self._response_task and not self._response_task.done())
             if busy:
+                self._last_activity = time.monotonic()
+                continue
+            if time.monotonic() < self._hold_until:
                 self._last_activity = time.monotonic()
                 continue
             if time.monotonic() - self._last_activity > settings.silence_reprompt_seconds:

@@ -143,3 +143,20 @@ def test_lone_okay_is_not_an_answer_to_an_open_question():
     assert _OPEN_QUESTION_RE.search("మీకు budget ఎంత?")
     assert not _OPEN_QUESTION_RE.search("Shall I book Sunday 4 PM?")
     assert not _OPEN_QUESTION_RE.search("తెలుగులో మాట్లాడదామా?")
+
+
+def test_short_sounds_are_understood():
+    from app.voice.languages import classify_short as c
+    assert c("hmm") == "continuer" and c("అవును అండి") == "continuer" and c("haan ji") == "continuer"
+    assert c("umm") == "hesitation" and c("uh") == "hesitation"
+    assert c("one minute please") == "hold" and c("ఒక్క నిమిషం") == "hold" and c("ಒಂದ್ ನಿಮಿಷ") == "hold"
+    assert c("no sir") == "negative" and c("లేదు") == "negative"
+    assert c("I want 3 BHK in Whitefield") is None
+
+
+def test_stt_url_uses_real_sarvam_vad_settings():
+    from urllib.parse import parse_qs, urlparse
+    from app.voice.stt.sarvam_stt import realtime_url
+    q = parse_qs(urlparse(realtime_url(16000, noise_filter=True, keyterms=["Nest Greens", "Tellapur"])).query)
+    assert q["threshold"] == ["0.5"] and q["min_speech_duration_ms"] == ["300"] and q["mode"] == ["verbatim"]
+    assert "Tellapur" in q["keyterms"][0] and "positive_speech_threshold" not in q
