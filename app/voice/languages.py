@@ -92,7 +92,7 @@ OPT_OUT_PATTERNS = re.compile(
         r"call\s+madbed", r"phone\s+madbed", r"ಕಾಲ್\s+ಮಾಡಬೇಡಿ", r"ಫೋನ್\s+ಮಾಡಬೇಡಿ",
         r"కాల్\s+చేయొద్దు", r"ఫోన్\s+చేయొద్దు", r"కాల్\s+చెయ్యొద్దు", r"ఫోన్\s+చెయ్యొద్దు", r"call\s+cheyyoddu",
         r"ಕಾಲ್\s+ಮಾಡ್ಬೇಡಿ", r"ಫೋನ್\s+ಮಾಡ್ಬೇಡಿ", r"call\s+madbedi", r"फ़?फोन\s+मत\s+करना", r"कॉल\s+मत\s+करना",
-        r"(call|phone|kal)\s*che+y+o+d+u", r"(call|phone|kal)\s*chey+akan?di", r"call\s+mat\s+karo",
+        r"(call|phone|kal)[\s-]*che+[\s-]*y+o+d+u", r"(call|phone|kal)[\s-]*che+[\s-]*y+akan?di", r"call\s+mat\s+karo",
         r"phone\s+mat\s+karo", r"(call|phone|kal)\s*madbedi",
         r"remove\s+me\s+from", r"unsubscribe", r"do\s*n[o']?t\s+disturb", r"take\s+me\s+off",
     ]),
@@ -141,6 +141,22 @@ def detect_script_language(text: str) -> str | None:
         return None
     code, n = max(counts.items(), key=lambda kv: kv[1])
     return code if n / len(words) >= 0.4 else None
+
+
+_ENGLISH_WORDS = set("""a an the i im i'm me my we our you your yes no not ok okay is are am was be it its this that there
+here what which when where who why how can could would will shall should do does did have has had want need looking
+look for in on at to from with about of and or but so just only also please tell talk speak know think fine good great
+sure thanks thank right now later today tomorrow time call busy price cost budget flat flats plot plots villa home
+house apartment bhk crore lakh lakhs city area side near metro project projects possession visit site sunday saturday
+monday morning evening one two three four five ten hundred thousand around approx about much many more less english
+actually really well then if like let me us some any all""".split())
+
+
+def looks_english(text: str) -> bool:
+    """A real English sentence, not Hindi/Telugu/Kannada written in English letters ("mujhe ghar chahiye")."""
+    words = [w.strip(".,!?'\"").lower() for w in text.split()]
+    words = [w for w in words if w and not w.isdigit()]
+    return bool(words) and sum(w in _ENGLISH_WORDS for w in words) / len(words) >= 0.5
 
 
 def detect_language_request(text: str) -> str | None:
@@ -311,7 +327,7 @@ class LanguageTracker:
                 self._declined.add(offered)
                 return LanguageDecision(self.current, False, "declined")
             carried_on = (script_lang == offered and _meaningful_word_count(text) >= 2) or (
-                offered == "en" and not script_lang and _latin_word_count(text) >= 3)  # just kept talking in it
+                offered == "en" and not script_lang and _latin_word_count(text) >= 3 and looks_english(text))
             if is_yes(text) or carried_on:
                 return self._set(offered, before, "accepted the offer")
             self._declined.add(offered)  # they answered something else: don't keep asking
@@ -323,7 +339,7 @@ class LanguageTracker:
         if script_lang and script_lang != self.current and _meaningful_word_count(text) >= 2:
             candidate = script_lang
         elif (not script_lang and self.current != "en" and stt_lang in (None, "en")
-              and _latin_word_count(text) >= 4 and not script_lang_is_indic(text)):
+              and _latin_word_count(text) >= 4 and not script_lang_is_indic(text) and looks_english(text)):
             # A full English sentence in a Hindi/Telugu/Kannada call (a word or two of English is normal code-mixing).
             candidate = "en"
         if candidate and candidate in self.allowed and candidate not in self._declined:

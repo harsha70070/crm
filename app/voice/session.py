@@ -364,11 +364,18 @@ class CallSession:
             return True, ""
         if kind == "negative":
             return False, ""  # "no" / "mm-mm" is a real answer or correction: stop and listen (normal turn)
+        if agent_busy and kind == "continuer" and self._speaking_until - now < 2.5 \
+                and self._speak_q.empty() and self._last_question_kind() == "yesno":
+            # "Yes"/"haan" over the last words of a yes/no question is the answer: take it once she stops talking.
+            asyncio.create_task(self._answer_after_speech(text))
+            return True, ""
         if agent_busy:
             # "hmm", "okay", "haan" while the agent talks means "I'm listening": keep talking, like people do.
             await self._emit({"type": "user_signal", "kind": "backchannel", "text": text})
             return True, ""
         question = self._last_question_kind()
+        if kind == "hesitation" and question == "yesno" and text.strip(" .,!?").lower() in ("aa", "ah", "aah", "ఆ", "ಆ", "आ"):
+            kind = "continuer"  # "ఆ" / "aa" after "is this a good time?" means yes in Telugu, Kannada and Hindi
         if kind == "hesitation" or (kind == "continuer" and question == "open"):
             # "um...", or "hmm" after "which city?": they're thinking. Wait; say "take your time" if it goes on.
             await self._emit({"type": "user_signal", "kind": "thinking", "text": text})
@@ -380,6 +387,13 @@ class CallSession:
             return False, (f"\n[The caller just said '{text}' as an acknowledgement. Don't thank them or repeat yourself: "
                            f"carry on naturally to the next step in one or two short sentences.]")
         return False, ""  # "haan"/"okay" to a yes/no question is the answer
+
+    async def _answer_after_speech(self, text: str) -> None:
+        while self.is_speaking and not self.ended:
+            await asyncio.sleep(0.05)
+        if not self.ended:
+            self._speaking_until = time.monotonic() - 1  # past the echo tail: treat it as a normal answer
+            await self.user_said(text)
 
     async def _thinking_nudge(self, since: float) -> None:
         await asyncio.sleep(4.5)

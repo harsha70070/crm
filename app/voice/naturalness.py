@@ -20,7 +20,7 @@ _URL_RE = re.compile(r"https?://\S+|www\.\S+", re.IGNORECASE)
 _SPOKEN = [  # written shorthand -> how people say it
     (re.compile(r"(\d)\s*/\s*(\d)\s*BHK", re.I), r"\1 or \2 BHK"),
     (re.compile(r"(?<=\d)\s*Cr\b", re.I), " crore"), (re.compile(r"(?<=\d)\s*(L|Lac|Lacs|Lakhs?)\b", re.I), " lakh"),
-    (re.compile(r"\bsq\.?\s*ft\b", re.I), "square feet"), (re.compile(r"\bsq\.?\s*yds?\b", re.I), "square yards"),
+    (re.compile(r"\bsq\.?\s*ft\b", re.I), "square feet"), (re.compile(r"\bsq\.?\s*(yds?|yards?)\b", re.I), "square yards"),
     (re.compile(r"\be\.g\.,?", re.I), "for example"), (re.compile(r"\bapprox\.?", re.I), "about"),
     (re.compile(r"\s&\s"), " and "),
 ]
@@ -84,9 +84,20 @@ class Naturalizer:
         self._turn += 1
         self._particle_used = False
         self._said_this_turn = 0
+        self._open_sentence = False
+        self._dropping = False
 
     def clean(self, sentence: str) -> str:
         """The sentence as it should be spoken; '' means skip it."""
+        # Text arrives in pieces (a long sentence can be cut at a comma). A piece that continues a sentence
+        # follows that sentence's keep/drop decision, so we never say half a sentence.
+        continuing = getattr(self, "_open_sentence", False)
+        self._open_sentence = not sentence.rstrip().endswith((".", "!", "?", "।", "?"))
+        if continuing:
+            if getattr(self, "_dropping", False):
+                return ""
+            return self._finish(spoken_text(sentence))
+        self._dropping = False
         if getattr(self, "_said_this_turn", 0) and _URL_RE.search(sentence):
             return ""  # "You can also see www..." can't be said on a call: drop the sentence
         sentence = _URL_RE.sub("our website", sentence) if _URL_RE.search(sentence) else sentence
@@ -95,9 +106,13 @@ class Naturalizer:
             return ""
         if getattr(self, "_said_this_turn", 0) and _ROBOTIC_RE.search(sentence):
             return ""
-        if getattr(self, "_said_this_turn", 0) >= 3 and not sentence.rstrip().endswith(("?", "?")):
+        if getattr(self, "_said_this_turn", 0) >= 3 and not (self._open_sentence is False and sentence.rstrip().endswith(("?", "?"))):
+            self._dropping = True
             return ""  # on a call, 3 sentences is plenty: keep only a closing question after that
         self._said_this_turn = getattr(self, "_said_this_turn", 0) + 1
+        return self._finish(sentence)
+
+    def _finish(self, sentence: str) -> str:
         out = _WRONG_IN_KANNADA.sub("", sentence)
 
         def sir(m: re.Match) -> str:
@@ -122,6 +137,7 @@ class Naturalizer:
             return ""
 
         out = _PARTICLE_RE.sub(particle, out)
+        out = re.sub(r"(?<=\S)\s+జీ(?=[\s,.!?]|$)", "", out)  # Hindi "ji" doesn't belong in Telugu
         out = _tidy(out)
         if out and sentence.strip()[:1].isupper() and out[:1].islower():
             out = out[0].upper() + out[1:]
