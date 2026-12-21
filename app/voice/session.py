@@ -576,6 +576,13 @@ class CallSession:
             raise
         except Exception as e:
             log.exception("LLM failure on call %s", self.call_id)
+            msg = str(e)
+            if any(k in msg for k in ("402", "insufficient_quota", "No credits", "401", "403")):
+                # Out of credit / bad key: every turn would fail. Apologise once and end the call cleanly.
+                await self._emit({"type": "error", "fatal": True, "message": "voice_service_unavailable", "detail": msg[:300]})
+                await self._say(phrase("tech_problem", self.lang), record=True)
+                asyncio.create_task(self.end("service_unavailable"))
+                return
             await self._emit({"type": "error", "message": f"LLM error: {e}"})
             await self._enqueue(phrase("didnt_catch", self.lang))
         finally:

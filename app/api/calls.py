@@ -50,7 +50,8 @@ def get_call(call_id: int, db: Session = Depends(get_db)):
         d["live_collected"] = live.collected
     tasks = db.scalars(select(Task).where(Task.call_id == call_id).order_by(Task.due_at)).all()
     return {**d, "lead": to_dict(lead) if lead else None, "agent_name": agent.name if agent else "",
-            "persona": agent.persona_name if agent else "", "tasks": [to_dict(t) for t in tasks]}
+            "persona": agent.persona_name if agent else "",
+            "company": agent.company_name if agent else "", "tasks": [to_dict(t) for t in tasks]}
 
 
 LANG_NAMES = {"en": "English", "hi": "Hindi", "te": "Telugu", "kn": "Kannada"}

@@ -770,3 +770,5 @@ code.env { background: var(--surface-2); border: 1px solid var(--line); padding:
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
   .spark path.l { stroke-dashoffset: 0; } .spark path.a { opacity: 1; }
 }
+
+.conclusion .c-wa { margin: 10px 0 14px; }

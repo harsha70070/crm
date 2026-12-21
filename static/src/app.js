@@ -886,12 +886,23 @@
         <p class="c-summary">${esc(c.summary || "No summary recorded.")}</p>
         ${ex.next_step ? `<div class="c-next"><b>Next step</b>${esc(ex.next_step)}</div>` : ""}
         ${booked.length ? `<div class="c-booked">${booked.map((t) => `<div>${icon("tasks")}<span>${esc(t.title)}</span><b class="num">${fmtDate(t.due_at)}</b></div>`).join("")}</div>` : ""}
+        ${booked.length && waLink(c, booked[0]) ? `<a class="btn c-wa" target="_blank" rel="noopener" href="${waLink(c, booked[0])}">${icon("chat")}Send WhatsApp confirmation</a>` : ""}
         ${facts && !compact ? `<div class="facts">${facts}</div>` : ""}
       </div>
       <div class="c-side">${scoreRing(c.score)}<div class="small muted">Lead score</div>
         <dl class="c-meta"><dt>Languages</dt><dd>${langPath(c.languages_used) || "-"}</dd><dt>Length</dt><dd class="num">${dur(c.duration_s)} · ${turns} turns</dd>
         ${c.sentiment ? `<dt>Mood</dt><dd>${esc(c.sentiment[0].toUpperCase() + c.sentiment.slice(1))}</dd>` : ""}</dl></div>
     </${tag}>`;
+  }
+  /** One tap opens WhatsApp with the confirmation the AI promised, ready to send to the customer. */
+  function waLink(c, task) {
+    const lead = c.lead || {}; const digits = String(lead.phone || "").replace(/\D/g, "");
+    if (digits.length < 10) return "";
+    const ex = c.extracted || {}; const company = (c.company || "our team").replace(/\.+$/, "");
+    const what = (BOOK_LABEL[task.type] || "appointment").toLowerCase();
+    const text = `Hi ${lead.name || ""}, this is ${company}. Your ${what}${ex.project && ex.project !== "None fits" ? " at " + ex.project : ""} is confirmed for ${fmtDate(task.due_at)}. ` +
+      "Our sales manager will meet you there. Reply here if you'd like to change the time.";
+    return "https://wa.me/" + (digits.length === 10 ? "91" + digits : digits) + "?text=" + encodeURIComponent(text.replace(/\s+/g, " ").trim());
   }
   function conversationText(c) {
     const lead = c.lead || {}; const who = lead.name || lead.phone || "Customer"; const ai = (c.persona || "AI agent") + " (AI)";
