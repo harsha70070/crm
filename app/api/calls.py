@@ -286,8 +286,10 @@ async def diagnostics():
         await stt.start()
         stt.push(b"\x00\x00" * 3200)
         await asyncio.sleep(0.3)
+        filtered = getattr(stt, "_filtered", None)
         await stt.stop()
-        return f"{settings.resolved_stt_provider}: listening stream opened"
+        extra = "" if filtered is None else ("; noise filter on" if filtered else "; noise filter not accepted, using defaults")
+        return f"{settings.resolved_stt_provider}: listening stream opened{extra}"
 
     llm, tts, stt = await asyncio.gather(timed(llm_check), timed(tts_check), timed(stt_check, 15))
     return {"llm": llm, "tts": tts, "stt": stt}
