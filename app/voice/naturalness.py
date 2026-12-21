@@ -19,8 +19,8 @@ _EMOJI_RE = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F\u200d]")
 _URL_RE = re.compile(r"https?://\S+|www\.\S+", re.IGNORECASE)
 _SPOKEN = [  # written shorthand -> how people say it
     (re.compile(r"(\d)\s*/\s*(\d)\s*BHK", re.I), r"\1 or \2 BHK"),
-    (re.compile(r"(?<=\d)\s*Cr\b\.?", re.I), " crore"), (re.compile(r"(?<=\d)\s*(L|Lac|Lacs|Lakhs?)\b\.?", re.I), " lakh"),
-    (re.compile(r"\bsq\.?\s*ft\b\.?", re.I), "square feet"), (re.compile(r"\bsq\.?\s*yds?\b\.?", re.I), "square yards"),
+    (re.compile(r"(?<=\d)\s*Cr\b", re.I), " crore"), (re.compile(r"(?<=\d)\s*(L|Lac|Lacs|Lakhs?)\b", re.I), " lakh"),
+    (re.compile(r"\bsq\.?\s*ft\b", re.I), "square feet"), (re.compile(r"\bsq\.?\s*yds?\b", re.I), "square yards"),
     (re.compile(r"\be\.g\.,?", re.I), "for example"), (re.compile(r"\bapprox\.?", re.I), "about"),
     (re.compile(r"\s&\s"), " and "),
 ]
@@ -73,7 +73,8 @@ _ROBOTIC_RE = re.compile(
 
 
 class Naturalizer:
-    def __init__(self, sir_every_turns: int = 10 ** 6):  # never: people found it robotic
+    def __init__(self, sir_every_turns: int = 10 ** 6, caller_name: str = ""):  # never: people found it robotic
+        self.caller_name = (caller_name or "").strip()
         self.sir_every = sir_every_turns
         self._turn = 0
         self._last_sir_turn = -99
@@ -105,6 +106,12 @@ class Naturalizer:
             return ", " if g.rstrip().endswith(",") and not g.lstrip().startswith(",") and m.start() > 0 else " "
 
         out = _SIR_RE.sub(sir, out)
+        # "గారు" / "ಅವರೇ" belong after the caller's name ("Ravi గారు"); on their own they are just "sir".
+        name = re.escape(self.caller_name.split()[0]) if self.caller_name else None
+        def honorific(m: re.Match) -> str:
+            before = out[:m.start()].rstrip()
+            return m.group(0) if name and re.search(name + r"$", before, re.I) else ""
+        out = re.sub(r"(?<=\s)(గారు|ಅವರೇ)(?=[\s,.!?।]|$)", honorific, out)
 
         def particle(m: re.Match) -> str:
             if not self._particle_used:

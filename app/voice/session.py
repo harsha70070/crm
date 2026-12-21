@@ -122,8 +122,9 @@ class CallSession:
                                        mode="auto" if settings.language_switch == "auto" else "on_request")
         self.tracker.history.append(start_lang)
         self.llm = create_llm()
-        self.natural = Naturalizer()
+        self.natural = Naturalizer(caller_name=(self.lead.name if self.lead else "") or "")
         self._hold_until = 0.0
+        self._offer_lang: str | None = None
         self._nudge_task: asyncio.Task | None = None
         self.llm_context: dict[str, Any] = {"persona": self.agent.persona_name, "company": self.agent.company_name}
         self.stt = None
@@ -163,8 +164,8 @@ class CallSession:
             await self.tts.warmup()
             self.stt = create_stt(self.transport.sample_rate, list(self.agent.languages or ["en"]),
                                   self._on_partial, self._on_final)
-            if hasattr(self.stt, "keyterms"):
-                self.stt.keyterms = keyterms_for(self.agent)
+            # Key terms (project names) are NOT sent: live tests showed they pull unclear speech towards them
+            # ("Chennai" heard as "Nest Homes"). keyterms_for() is kept for when that improves.
             await self.stt.start()
         with db_session() as db:
             call = db.get(Call, self.call_id)
@@ -315,8 +316,9 @@ class CallSession:
             note = f"\n[The customer asked for {cur}. Say a short yes in {cur} and reply in {cur} from now on.]"
         elif decision.offer:
             other = LANGUAGES[decision.offer]["name"]
-            note = (f"\n[The customer spoke in {other}. Do NOT switch by yourself: reply to what they said in {cur} in one "
-                    f"short sentence, then ask in {other}, in a few words, whether they'd like to continue in {other}.]")
+            self._offer_lang = decision.offer  # the question is added after the reply (see _respond)
+            note = (f"\n[The customer spoke in {other}. Reply to what they said in {cur} in one short sentence. Don't ask "
+                    f"about language: the system asks whether to continue in {other} right after your reply.]")
         elif asks_language_change(text):
             names = ", ".join(LANGUAGES[l]["name"] for l in self.tracker.allowed if l in LANGUAGES)
             note = f"\n[The customer wants to change the language but didn't say which. Ask briefly: {names}?]"
@@ -470,6 +472,15 @@ class CallSession:
                     break
                 if tool_calls and not round_text.strip():
                     continue  # model used a tool silently; let it speak now
+                if round_text.strip() and self._offer_lang and not tool_calls:
+                    # Ask the language question ourselves, in that language, so it is always asked and asked once.
+                    ask = phrase("offer_switch", self._offer_lang)
+                    self._offer_lang = None
+                    await self._enqueue(ask)
+                    turn_text_parts.append(ask)
+                    self._current_agent_turn["text"] = " ".join(turn_text_parts)
+                    await self._emit({"type": "transcript", "role": "agent", "text": ask, "lang": self.lang})
+                    self.messages.append({"role": "assistant", "content": ask})
                 if not round_text.strip() and not tool_calls:
                     log.warning("LLM returned no text on call %s", self.call_id)
                     await self._emit({"type": "error", "message": "The AI brain returned an empty reply"})

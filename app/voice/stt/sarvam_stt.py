@@ -24,9 +24,9 @@ CHUNK_MS = 100  # Sarvam recommends ~100 ms frames and rejects frames over 500 m
 
 
 # Noise filter (Sarvam Realtime VAD settings): a sound must be clearly speech-like (threshold, default 0.3) and last
-# a little longer (min_speech_duration_ms, default 250) before it counts as speech. Fewer horns and road noise
+# long enough (min_speech_duration_ms, default 250) before it counts as speech. Fewer horns and road noise
 # become "okay", while a real "hmm" (about 300-400 ms) still gets through.
-NOISE_FILTER = {"threshold": "0.5", "min_speech_duration_ms": "300"}
+NOISE_FILTER = {"threshold": "0.5", "min_speech_duration_ms": "150"}  # 150 ms: a quick "yes"/"haan" must still count
 
 
 def realtime_url(sample_rate: int, noise_filter: bool = False, keyterms: list[str] | None = None) -> str:

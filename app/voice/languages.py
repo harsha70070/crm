@@ -71,7 +71,7 @@ _REQUEST_PATTERNS: dict[str, list[str]] = {
            r"telugu\s*lo", r"telugulo", r"(know|speak|talk)\s+telugu", r"తెలుగు\s*(వచ్చ|మాట్లాడ)", r"speak\s+(in\s+)?telugu", r"in\s+telugu", r"తెలుగులో", r"తెలుగు\s*లో",
            r"telugu\s+(matlad|maatlad|please|plz)"],
     "kn": [r"(switch|change)\s+(it\s+)?(to\s+)?kannada", r"kannada\s+(alli\s+)?(heli|helri|maatadi|matadi|maathadi)",
-           r"kannada\s*(dalli|alli|lli|nalli)", r"(know|speak|talk)\s+kannada", r"ಕನ್ನಡ\s*(ಬರುತ್ತ|ಮಾತಾಡ)", r"kannadadalli", r"speak\s+(in\s+)?kannada", r"in\s+kannada",
+           r"kannada\s*[dn]?a?l?li\b", r"kannadal+i\b", r"(know|speak|talk)\s+kannada", r"ಕನ್ನಡ\s*(ಬರುತ್ತ|ಮಾತಾಡ)", r"kannadadalli", r"speak\s+(in\s+)?kannada", r"in\s+kannada",
            r"ಕನ್ನಡದಲ್ಲಿ", r"ಕನ್ನಡ\s*ದಲ್ಲಿ", r"kannada\s+(mathad|maatad|please|plz)"],
     "hi": [r"(switch|change)\s+(it\s+)?(to\s+)?hindi", r"hindi\s+(bolo|boliye|baat)",
            r"hindi\s*(me|mein|main)\b", r"(know|speak|talk)\s+hindi", r"हिंदी\s*(आती|बोल)", r"speak\s+(in\s+)?hindi", r"in\s+hindi", r"हिंदी\s*में", r"हिन्दी\s*में",
@@ -293,6 +293,7 @@ class LanguageTracker:
         requested = detect_language_request(text)
         if requested and requested in self.allowed:
             self.offered = None
+            self._chosen = True  # the caller picked a language themselves: never offer another one by ourselves
             return self._set(requested, before, "explicit request")
         if self.mode != "auto":
             return self._update_on_request(text, stt_lang, before)
@@ -312,14 +313,15 @@ class LanguageTracker:
             self._declined.add(offered)  # they answered something else: don't keep asking
             return LanguageDecision(self.current, False)
 
+        if getattr(self, "_chosen", False):
+            return LanguageDecision(self.current, False)
         candidate = None
         if script_lang and script_lang != self.current and _meaningful_word_count(text) >= 2:
             candidate = script_lang
         elif (not script_lang and self.current != "en" and stt_lang in (None, "en")
-              and _latin_word_count(text) >= 6 and not script_lang_is_indic(text)):
-            # A long, fully English sentence in a Hindi/Telugu/Kannada call (short English words are normal code-mixing).
-            candidate = "en" if self._pending == "en" else None
-            self._pending = "en"
+              and _latin_word_count(text) >= 4 and not script_lang_is_indic(text)):
+            # A full English sentence in a Hindi/Telugu/Kannada call (a word or two of English is normal code-mixing).
+            candidate = "en"
         if candidate and candidate in self.allowed and candidate not in self._declined:
             self._pending = None
             self.offered = candidate
