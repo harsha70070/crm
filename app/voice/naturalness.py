@@ -92,7 +92,9 @@ class Naturalizer:
         # Text arrives in pieces (a long sentence can be cut at a comma). A piece that continues a sentence
         # follows that sentence's keep/drop decision, so we never say half a sentence.
         continuing = getattr(self, "_open_sentence", False)
-        self._open_sentence = not sentence.rstrip().endswith((".", "!", "?", "।", "?"))
+        tail = _EMOJI_RE.sub("", sentence).rstrip()  # "Sure 😊" ends a sentence too
+        self._open_sentence = bool(tail) and not tail.endswith((".", "!", "?", "।", "?")) and tail.endswith((",", ";", ":", "—", "-")) or (
+            bool(tail) and tail[-1:].isalnum() and len(tail) < 25)
         if continuing:
             if getattr(self, "_dropping", False):
                 return ""
