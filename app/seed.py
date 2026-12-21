@@ -82,7 +82,8 @@ REAL_ESTATE_AGENT = dict(
         "7. Nest Bay, OMR Navalur (South): 2 BHK from Rs 72 lakh; 3 BHK from Rs 98 lakh. 10 min to the Siruseri IT park. "
         "Possession December 2027.\n"
         "\n"
-        "WHAT WE DON'T HAVE: no 1 BHK, commercial space, rentals or resale, and no projects in other cities (Pune, Mumbai, "
+        "BUYERS' USE: buyers can live in, rent out or run a PG in what they buy; that's their choice. "
+        "WHAT WE DON'T HAVE: no 1 BHK, commercial space, homes for rent (we only sell) or resale, and no projects in other cities (Pune, Mumbai, "
         "Mysuru, Coimbatore, Vizag and so on). For those: say so simply, note the need with update_lead, and say the team "
         "will call if something comes up. Never invent a project, area, price or offer.\n"
         "BOOKING AMOUNT: Rs 2 lakh for flats and villas, Rs 1 lakh for plots.\n"
@@ -160,6 +161,12 @@ def ensure_starter_agents() -> bool:
                 for f in _UPGRADE_FIELDS:
                     setattr(agent, f, REAL_ESTATE_AGENT[f])
                 upgraded = True
+            elif "BUYERS' USE" not in (agent.business_context or "") and "WHAT WE DON'T HAVE: no 1 BHK, commercial space, rentals or resale," in (agent.business_context or ""):
+                # Small fix to the portfolio facts: "no rentals" was read as "you can't rent out what you buy".
+                agent.business_context = agent.business_context.replace(
+                    "WHAT WE DON'T HAVE: no 1 BHK, commercial space, rentals or resale,",
+                    "BUYERS' USE: buyers can live in, rent out or run a PG in what they buy; that's their choice. "
+                    "WHAT WE DON'T HAVE: no 1 BHK, commercial space, homes for rent (we only sell) or resale,")
         if upgraded or db.scalar(select(Agent)):
             return False
         db.add(Agent(**REAL_ESTATE_AGENT))

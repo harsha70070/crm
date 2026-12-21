@@ -1116,12 +1116,13 @@
       else if (ev.type === "transcript") { turns.push({ role: ev.role, text: ev.text, lang: ev.lang }); draw(false); if (ev.role === "agent") speak(ev.text, ev.lang); }
       else if (ev.type === "language_switch") { turns.push({ role: "system", text: "Switched to " + LANG[ev.lang].name + " (" + ev.reason + ")", lang: ev.lang }); setLang(ev.lang); draw(true); }
       else if (ev.type === "user_signal") {
-        const why = { backchannel: "you're listening, so Priya kept talking", thinking: "you're thinking, so Priya is waiting", hold: "you asked her to wait", line_check: "you checked the line" }[ev.kind];
+        const why = { background: "sounded like someone else nearby, so Priya ignored it", backchannel: "you're listening, so Priya kept talking", thinking: "you're thinking, so Priya is waiting", hold: "you asked her to wait", line_check: "you checked the line" }[ev.kind];
         if (why) { turns.push({ role: "system", text: "Heard “" + ev.text + "”: " + why, lang: "en" }); draw(true); }
       }
       else if (ev.type === "lead_update") { collected = ev.collected; $("#t-col").innerHTML = kv(collected); }
       else if (ev.type === "tool") { tools.unshift(ev); $("#t-tools").innerHTML = tools.map((t) => `<div><code>${esc(t.name)}</code> ${esc(Object.entries(t.arguments || {}).map(([k, v]) => k + ": " + v).join(", "))}</div>`).join(""); }
-      else if (ev.type === "error") toast(ev.message, true);
+      else if (ev.type === "error") toast(ev.message === "voice_service_unavailable"
+        ? "Sarvam AI stopped working mid-call" + (/credit|402|quota/i.test(ev.detail || "") ? ": your Sarvam credits are used up. Add credits at dashboard.sarvam.ai." : ": " + (ev.detail || "check your key on Go live.")) : ev.message, true);
       else if (ev.type === "hangup" || ev.type === "call_ended") {
         if (!sim) return; sim = null; enable(false); if (!$("#t-after")) return;
         $("#t-after").innerHTML = `<div class="small muted"><span class="dots"><i></i><i></i><i></i></span> Call ended. Writing the conclusion…</div>`;

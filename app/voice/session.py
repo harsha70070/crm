@@ -29,7 +29,7 @@ from app.db import db_session
 from app.events import bus
 from app.models import Agent, Call, Lead, utcnow
 from app.voice.languages import (LANGUAGES, OPT_OUT_PATTERNS, VOICEMAIL_PATTERNS, LanguageTracker, asks_language_change,
-                                 classify_short, detect_script_language, is_line_check, is_noise_word, voice_for)
+                                 classify_short, detect_language_request, detect_script_language, is_line_check, is_noise_word, voice_for)
 from app.voice.llm.base import create_llm
 from app.voice.phrases import default_opening, phrase
 from app.voice.naturalness import Naturalizer
@@ -104,6 +104,13 @@ _OPEN_QUESTION_RE = re.compile(
     r"कौन|कितना|कितने|कितनी|कब|कहाँ|कहां|कैसे|क्यों", re.IGNORECASE)
 
 
+def _rms(pcm16: bytes) -> float:
+    import numpy as np
+
+    a = np.frombuffer(pcm16[: len(pcm16) // 2 * 2], dtype=np.int16).astype(np.float32)
+    return float(np.sqrt(np.mean(a * a))) if a.size else 0.0
+
+
 def _loud(pcm16: bytes, threshold: float = 600.0) -> bool:
     """Rough voice-activity check on 16-bit PCM (RMS above background noise)."""
     import numpy as np
@@ -141,6 +148,8 @@ class CallSession:
         self.natural = Naturalizer(caller_name=(self.lead.name if self.lead else "") or "")
         self._hold_until = 0.0
         self._offer_lang: str | None = None
+        self._utt_levels: list[float] = []      # loudness of the current utterance's frames
+        self._caller_levels: list[float] = []   # loudness of the caller's own accepted utterances
         self._tts_slots = asyncio.Semaphore(3)
         self._nudge_task: asyncio.Task | None = None
         self.llm_context: dict[str, Any] = {"persona": self.agent.persona_name, "company": self.agent.company_name}
@@ -262,6 +271,11 @@ class CallSession:
     def on_audio(self, pcm16: bytes) -> None:
         if self.stt and not self.ended:
             self.stt.push(pcm16)
+            level = _rms(pcm16)
+            if level > 250:  # speech-ish frames since the last finished utterance, for the near/far voice check
+                self._utt_levels.append(level)
+                if len(self._utt_levels) > 1500:
+                    del self._utt_levels[:500]
             # The caller is talking even if the speech service hasn't sent words yet: don't ask "are you there?"
             if len(pcm16) >= 320 and not self.is_speaking and _loud(pcm16):
                 self._last_activity = time.monotonic()
@@ -282,6 +296,9 @@ class CallSession:
         """Entry point for a completed user utterance (from STT or the text simulator)."""
         text = (text or "").strip()
         if not text or self.ended:
+            return
+        if self.stt and self._is_background(text, stt_lang):
+            await self._emit({"type": "user_signal", "kind": "background", "text": text})
             return
         if self.stt and self._user_turns >= 1 and is_line_check(text) and not self.is_speaking:
             # "Hello? Hello?" mid-call: answer at once instead of waiting for the AI, then repeat the last question.
@@ -348,6 +365,34 @@ class CallSession:
         if self._response_task and not self._response_task.done():
             self._response_task.cancel()
         self._response_task = asyncio.create_task(self._respond())
+
+    def _is_background(self, text: str, stt_lang: str | None) -> bool:
+        """Someone near the caller (a TV, people talking behind them), not the caller.
+
+        The caller holds the phone at their mouth, so their voice is much louder than voices a few metres away.
+        We learn the caller's level from their first answers and ignore speech that is far quieter, and speech in
+        another language that is also quieter (the caller switches language by asking, not by mumbling)."""
+        levels, self._utt_levels = self._utt_levels, []
+        if not levels:
+            return False
+        import numpy as np
+
+        level = float(np.percentile(levels, 75))
+        if detect_language_request(text) or is_line_check(text):
+            return False
+        base = float(np.median(self._caller_levels)) if len(self._caller_levels) >= 2 else None
+        other_lang = detect_script_language(text)
+        foreign = bool(other_lang) and other_lang != self.lang
+        if base:
+            if level < 0.3 * base:
+                log.info("call %s: ignored quiet background speech (%.0f vs caller %.0f): %s", self.call_id, level, base, text)
+                return True
+            if foreign and level < 0.6 * base:
+                log.info("call %s: ignored quieter speech in another language: %s", self.call_id, text)
+                return True
+        if not foreign and len(text.split()) >= 2:
+            self._caller_levels = (self._caller_levels + [level])[-12:]
+        return False
 
     async def _handle_short(self, text: str, kind: str) -> tuple[bool, str]:
         """React to "hmm", "um", "wait", "no" the way a person on the phone would.
@@ -675,6 +720,18 @@ class CallSession:
                 raise
             except Exception as e:
                 log.exception("TTS failure")
+                msg = str(e)
+                if any(k in msg for k in ("402", "insufficient_quota", "No credits", "401", "403")):
+                    # Out of credit / key problem: every further sentence would fail too. End the call cleanly.
+                    while not self._speak_q.empty():
+                        item = self._speak_q.get_nowait()
+                        if item[3] is not None:
+                            item[3].cancel()
+                    if not self.ended:
+                        await self._emit({"type": "error", "fatal": True, "message": "voice_service_unavailable",
+                                          "detail": msg[:300]})
+                        asyncio.create_task(self.end("service_unavailable"))
+                    return
                 await self._emit({"type": "error", "message": f"TTS error: {e}"})
             finally:
                 self._speaker_busy = False

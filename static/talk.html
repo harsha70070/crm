@@ -237,7 +237,11 @@
       if (ev.type === "clear") { sources.forEach((s) => { try { s.stop(); } catch (e) { /* ignore */ } }); sources.clear(); playAt = 0; }
       else if (ev.type === "transcript") addCap(ev.role === "user" ? "user" : "agent", ev.text || "", ev.lang);
       else if (ev.type === "partial") addCap("user", ev.text || "", ev.lang, true);
-      else if (ev.type === "error") { cleanup(); ended = true; show("intro"); err(ev.message || "The call couldn't start."); }
+      else if (ev.type === "error") {
+        if (ev.message !== "voice_service_unavailable" && /^TTS error/.test(ev.message || "")) return; // one sentence failed: keep the call
+        cleanup(); ended = true; show("intro");
+        err(ev.message === "voice_service_unavailable" ? "Sorry, the assistant can't talk right now because of a technical problem. Please try again a little later." : (ev.message || "The call couldn't start."));
+      }
       else if (ev.type === "hangup" || ev.type === "call_ended") finish();
     };
     ws.onclose = () => { if (!ended) finish(startedAt ? "" : "We couldn't connect the call. Please check your internet and try again."); };

@@ -206,3 +206,26 @@ def test_romanised_and_short_yes():
     from app.voice.languages import OPT_OUT_PATTERNS as O, looks_english
     assert O.search("Marie-Callche Yoddu")
     assert looks_english("Yes it is a good time") and not looks_english("Mujhe mein garcha ke")
+
+
+def test_background_voices_are_ignored():
+    import asyncio
+    from app.models import Agent
+    from app.seed import REAL_ESTATE_AGENT
+    from app.voice.session import CallSession
+
+    class T:
+        mode = "text"; sample_rate = 16000
+        async def send_event(self, e): pass
+        async def clear_audio(self): pass
+
+    s = CallSession(call_id=0, agent=Agent(**REAL_ESTATE_AGENT), lead=None, transport=T(), campaign_vars={})
+    s.stt = object(); s.tracker.current = "kn"
+    def utter(level, text):
+        s._utt_levels = [level] * 30
+        return s._is_background(text, None)
+    assert not utter(4000, "ನನಗೆ ಎರಡು BHK ಬೇಕು") and not utter(3600, "ಬಜೆಟ್ ಎರಡು ಕೋಟಿ")   # caller learned
+    assert utter(900, "ಅವರು ಬರ್ತಾರೆ ನಾಳೆ")                                            # far quieter: someone else
+    assert utter(1800, "कोण रचित ना आता पडली")                                        # quieter + other language
+    assert not utter(3800, "Hindi mein baat karte hain")                             # a request always counts
+    assert not utter(3900, "ಸರಿ, Sunday ಬರ್ತೀನಿ")
