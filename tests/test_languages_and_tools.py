@@ -260,3 +260,9 @@ def test_no_acknowledgement_at_the_start_of_every_reply():
 def test_greeting_sounds_like_a_person():
     from app.seed import REAL_ESTATE_AGENT
     assert all("AI" not in v for v in REAL_ESTATE_AGENT["opening_lines"].values())
+
+
+def test_sneeze_and_cough_words_are_not_answers():
+    from app.voice.languages import is_exclamation as e
+    assert e("Hey!") and e("Hush!") and e("Achoo.") and e("hey hey")
+    assert not e("Hey, I want a 3 BHK") and not e("Chennai") and not e("yes") and not e("haan") and not e("hello")

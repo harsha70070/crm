@@ -1127,7 +1127,7 @@
       else if (ev.type === "transcript") { turns.push({ role: ev.role, text: ev.text, lang: ev.lang }); draw(false); if (ev.role === "agent") speak(ev.text, ev.lang); }
       else if (ev.type === "language_switch") { turns.push({ role: "system", text: "Switched to " + LANG[ev.lang].name + " (" + ev.reason + ")", lang: ev.lang }); setLang(ev.lang); draw(true); }
       else if (ev.type === "user_signal") {
-        const why = { background: "sounded like someone else nearby, so Priya ignored it", backchannel: "you're listening, so Priya kept talking", thinking: "you're thinking, so Priya is waiting", hold: "you asked her to wait", line_check: "you checked the line" }[ev.kind];
+        const why = { noise: "sounded like a sneeze, cough or laugh, so Priya ignored it", background: "sounded like someone else nearby, so Priya ignored it", backchannel: "you're listening, so Priya kept talking", thinking: "you're thinking, so Priya is waiting", hold: "you asked her to wait", line_check: "you checked the line" }[ev.kind];
         if (why) { turns.push({ role: "system", text: "Heard “" + ev.text + "”: " + why, lang: "en" }); draw(true); }
       }
       else if (ev.type === "lead_update") { collected = ev.collected; $("#t-col").innerHTML = kv(collected); }

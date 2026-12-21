@@ -244,6 +244,24 @@ def is_line_check(text: str) -> bool:
     return bool(_LINE_CHECK_RE.search(text.strip())) and len(text.split()) <= 6
 
 
+# What a sneeze, cough, laugh or a word from someone nearby turns into in speech-to-text: one exclamation with no
+# meaning as an answer. Not "yes"/"no"/"hello" (those mean something), and never a name, place or number.
+_EXCLAMATIONS = {"hey", "hay", "hei", "hush", "shh", "shhh", "sh", "achoo", "atchoo", "aachoo", "achu", "ashoo", "choo",
+                 "chu", "tchoo", "huh", "hah", "heh", "hmph", "ahem", "ugh", "ouch", "oops", "whoa", "wow", "tsk",
+                 "psst", "ha-ha", "haha", "hahaha", "hehe", "lol", "bless you", "cough", "sneeze", "hic", "hoo", "hoh",
+                 "hee", "hii", "eh", "ehh", "oi", "hu", "ho", "pff", "pfft", "ah-choo", "a-choo",
+                 "హే", "హూ", "హా హా", "హ హ", "ಹೇ", "ಹ ಹ", "हे", "हाहा", "छी", "ஹே", "ஹா ஹா"}
+
+
+def is_exclamation(text: str) -> bool:
+    """A lone sound-word ("Hey!", "Hush!", "Achoo") that is almost always a sneeze, cough, laugh or someone nearby."""
+    t = re.sub(r"[.,!?।…\"'()\[\]]", " ", text.lower()).strip()
+    t = re.sub(r"\s+", " ", t)
+    if not t or len(t.split()) > 2:
+        return False
+    return t in _EXCLAMATIONS or all(w in _EXCLAMATIONS for w in t.split())
+
+
 def classify_short(text: str) -> str | None:
     """What a very short utterance is doing in the conversation:
     continuer ("hmm", "okay", "haan": I'm listening / yes), hesitation ("um", "uh": I'm thinking),

@@ -29,7 +29,7 @@ from app.db import db_session
 from app.events import bus
 from app.models import Agent, Call, Lead, utcnow
 from app.voice.languages import (LANGUAGES, OPT_OUT_PATTERNS, VOICEMAIL_PATTERNS, LanguageTracker, asks_language_change,
-                                 classify_short, detect_language_request, detect_script_language, is_line_check, is_noise_word, voice_for)
+                                 classify_short, detect_language_request, detect_script_language, is_exclamation, is_line_check, is_noise_word, voice_for)
 from app.voice.llm.base import create_llm
 from app.voice.phrases import default_opening, phrase
 from app.voice.naturalness import Naturalizer
@@ -148,6 +148,9 @@ class CallSession:
         self.natural = Naturalizer(caller_name=(self.lead.name if self.lead else "") or "")
         self._hold_until = 0.0
         self._offer_lang: str | None = None
+        self._held_text = ""
+        self._held_lang: str | None = None
+        self._held_task: asyncio.Task | None = None
         self._utt_levels: list[float] = []      # loudness of the current utterance's frames
         self._caller_levels: list[float] = []   # loudness of the caller's own accepted utterances
         self._tts_slots = asyncio.Semaphore(3)
@@ -291,12 +294,42 @@ class CallSession:
         await self._emit({"type": "partial", "text": text, "lang": lang})
 
     async def _on_final(self, text: str, lang: str | None) -> None:
+        text = (text or "").strip()
+        if not text or self.ended:
+            return
+        # Glue a short start ("Hey...", "So...", "Chennai...") to what the caller says next, instead of answering
+        # the first word on its own. Clear answers (yes / no / wait / a language request) go through at once.
+        if self._held_text:
+            text = f"{self._held_text} {text}"
+            self._held_text = ""
+            if self._held_task and not self._held_task.done():
+                self._held_task.cancel()
+        if (len(text.split()) <= 2 and not is_exclamation(text) and classify_short(text) is None
+                and not is_line_check(text) and not detect_language_request(text)):
+            self._held_text, self._held_lang = text, lang
+            self._held_task = asyncio.create_task(self._release_held())
+            return
         await self.user_said(text, lang)
+
+    async def _release_held(self) -> None:
+        start = time.monotonic()
+        await asyncio.sleep(0.7)
+        # still talking (partials arriving)? give them up to 2.5 s in total
+        while time.monotonic() - self._last_activity < 0.5 and time.monotonic() - start < 2.5:
+            await asyncio.sleep(0.15)
+        text, self._held_text = self._held_text, ""
+        if text and not self.ended:
+            await self.user_said(text, self._held_lang)
 
     async def user_said(self, text: str, stt_lang: str | None = None) -> None:
         """Entry point for a completed user utterance (from STT or the text simulator)."""
         text = (text or "").strip()
         if not text or self.ended:
+            return
+        if self.stt and is_exclamation(text):
+            # "Hey!" / "Hush!" from a sneeze, cough or laugh: not an answer. Keep waiting for real words.
+            self._utt_levels = []
+            await self._emit({"type": "user_signal", "kind": "noise", "text": text})
             return
         if self.stt and self._is_background(text, stt_lang):
             await self._emit({"type": "user_signal", "kind": "background", "text": text})
@@ -363,6 +396,9 @@ class CallSession:
         elif asks_language_change(text):
             names = ", ".join(LANGUAGES[l]["name"] for l in self.tracker.allowed if l in LANGUAGES)
             note = f"\n[The customer wants to change the language but didn't say which. Ask briefly: {names}?]"
+        if not note and self.stt:
+            # A one-line reminder keeps the AI in the call's language (it sometimes drifts into another one).
+            note = f"\n[Reply in {cur}.]"
         self.messages.append({"role": "user", "content": text + note + ack_note})
         if self._response_task and not self._response_task.done():
             self._response_task.cancel()
