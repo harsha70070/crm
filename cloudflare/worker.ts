@@ -65,9 +65,20 @@ export default {
     const isWebSocket = request.headers.get("Upgrade")?.toLowerCase() === "websocket";
     const canRetry = isWebSocket || request.method === "GET" || request.method === "HEAD";
     let lastError: unknown;
-    for (let attempt = 0; attempt < (canRetry ? 4 : 1); attempt++) {
+    for (let attempt = 0; attempt < (canRetry ? 5 : 1); attempt++) {
       try {
-        return await stub.fetch(attempt === 0 ? request : request.clone());
+        const res = await stub.fetch(attempt === 0 ? request : request.clone());
+        // During a rollout or cold start the platform answers with a plain 500 instead of throwing:
+        // "Error proxying request to container: The container is not running...". Treat it like a failed attempt.
+        if (res.status === 500 && !isWebSocket) {
+          const text = await res.clone().text();
+          if (/Error proxying request to container|container is not running/i.test(text)) {
+            lastError = new Error(text.slice(0, 200));
+            await new Promise((r) => setTimeout(r, 2500));
+            continue;
+          }
+        }
+        return res;
       } catch (err) {
         lastError = err; // container still booting (cold start or rollout): wait and try again
         await new Promise((r) => setTimeout(r, 2500));
