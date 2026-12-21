@@ -27,7 +27,7 @@ class AgentIn(BaseModel):
     opening_lines: dict[str, str] = {}
     qualification_questions: list[str] = []
     stages: list[str] = []
-    languages: list[str] = ["en", "hi", "te", "kn"]
+    languages: list[str] = ["en", "hi", "te", "kn", "ta"]
     default_language: str = "en"
     voices: dict[str, str] = {}
     analysis_fields: list[dict] = []

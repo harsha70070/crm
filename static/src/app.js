@@ -9,7 +9,7 @@
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const LANG = {
     en: { name: "English", native: "English", short: "EN" }, hi: { name: "Hindi", native: "हिन्दी", short: "HI" },
-    te: { name: "Telugu", native: "తెలుగు", short: "TE" }, kn: { name: "Kannada", native: "ಕನ್ನಡ", short: "KN" },
+    te: { name: "Telugu", native: "తెలుగు", short: "TE" }, kn: { name: "Kannada", native: "ಕನ್ನಡ", short: "KN" }, ta: { name: "Tamil", native: "தமிழ்", short: "TA" },
   };
   const STATUSES = ["new", "contacted", "callback", "interested", "qualified", "won", "not_interested", "lost", "dnd"];
   const STATUS_LABEL = { new: "New", contacted: "Contacted", callback: "Callback", interested: "Interested", qualified: "Qualified", won: "Won",
@@ -1011,7 +1011,7 @@
         : /localhost|127\.0\.0\.1/.test(base) ? "This link only works on this computer. Use your https tunnel address to share it." : "Anyone with this link can start a call. Send it only to people you want to test with.";
       $("#sh-copy", m.el).disabled = !url;
       ["#sh-wa", "#sh-open"].forEach((s) => { const a = $(s, m.el); a.classList.toggle("disabled", !url); a.setAttribute("aria-disabled", String(!url)); });
-      $("#sh-wa", m.el).href = url ? "https://wa.me/?text=" + encodeURIComponent("Talk to our AI assistant by voice, right in your browser (English, हिन्दी, తెలుగు, ಕನ್ನಡ): " + url) : "#";
+      $("#sh-wa", m.el).href = url ? "https://wa.me/?text=" + encodeURIComponent("Talk to our AI assistant by voice, right in your browser (English, हिन्दी, తెలుగు, ಕನ್ನಡ, தமிழ்): " + url) : "#";
       $("#sh-open", m.el).href = url || "#";
       if (url) { try { localStorage.setItem("nestweb-share-base", base); } catch (e) { /* ignore */ } }
     };
@@ -1024,7 +1024,7 @@
   async function agentEditor(main, id) {
     const isNew = id === "new";
     const a = isNew ? { name: "", persona_name: "Priya", company_name: "", voice_gender: "female", goal: "", business_context: "", opening_lines: {}, qualification_questions: [], stages: [],
-      languages: ["en", "hi", "te", "kn"], default_language: "en", voices: {}, analysis_fields: [], transfer_number: "", speaking_rate: "+0%", max_call_seconds: 420, default_openings: {} }
+      languages: ["en", "hi", "te", "kn", "ta"], default_language: "en", voices: {}, analysis_fields: [], transfer_number: "", speaking_rate: "+0%", max_call_seconds: 420, default_openings: {} }
       : await API.get("/api/agents/" + id);
     const langs = await API.get("/api/languages");
     const fieldRow = (f = {}) => `<div class="fr"><input type="text" placeholder="field_name" value="${esc(f.name || "")}" data-k="name" aria-label="Field name">
@@ -1091,7 +1091,7 @@
       ["How much does it cost?", "en"], ["ನಾಳೆ ಬೆಳಿಗ್ಗೆ 11 ಗಂಟೆಗೆ", "kn"], ["Please don't call me again.", "en"]];
     const QUICK_HOMES = [["Yes, tell me.", "en"], ["Telugu lo matladandi", "te"], ["మాకు 2 BHK కావాలి, సొంతానికి.", "te"], ["ಬೆಂಗಳೂರಲ್ಲಿ 3 BHK ಬೇಕು, Whitefield ಕಡೆ.", "kn"], ["Looking for a flat in Chennai.", "en"], ["I want a plot, budget 30 lakhs.", "en"],
       ["बजट 90 लाख तक है।", "hi"], ["Price is too high.", "en"], ["When is possession?", "en"], ["Do you help with home loans?", "en"],
-      ["I need to ask my wife.", "en"], ["Send details on WhatsApp.", "en"], ["శనివారం 11 గంటలకు సైట్ విజిట్ ఓకే.", "te"], ["Are you a robot?", "en"], ["Not interested.", "en"]];
+      ["I need to ask my wife.", "en"], ["Send details on WhatsApp.", "en"], ["శనివారం 11 గంటలకు సైట్ విజిట్ ఓకే.", "te"], ["Are you a robot?", "en"], ["Not interested.", "en"], ["Tamil la pesunga", "ta"], ["சென்னையில 2 BHK வேணும், OMR பக்கம்.", "ta"]];
     const isHomes = (id) => { const a = agents.find((x) => x.id === id); return !!a && (/real estate|site visit/i.test(a.name) || (a.analysis_fields || []).some((f) => f.name === "configuration")); };
     const chipsFor = (id) => (isHomes(id) ? QUICK_HOMES : QUICK_SALES).map(([q, l]) => `<button type="button" class="chip" lang="${l}" data-q="${esc(q)}">${esc(q)}</button>`).join("");
     main.innerHTML = `<div class="page-head"><div><h1>Test the agent</h1><p>Type as the customer, in any of the four languages, and watch the agent switch. It uses the same engine as real calls${voiceReady ? ", or talk to it out loud with Voice test" : ""}.</p></div>
@@ -1118,7 +1118,7 @@
     const setLang = (l) => { $("#t-lang").innerHTML = `${levels(l, 6)}<span lang="${l}" style="color:var(--${l})">${esc(LANG[l].native)}</span> <span class="small muted">${LANG[l].name}</span>`; };
     const speak = (text, lang) => {
       if (!$("#t-tts").checked || !("speechSynthesis" in window)) return;
-      const u = new SpeechSynthesisUtterance(text); const loc = { en: "en-IN", hi: "hi-IN", te: "te-IN", kn: "kn-IN" }[lang]; u.lang = loc;
+      const u = new SpeechSynthesisUtterance(text); const loc = { en: "en-IN", hi: "hi-IN", te: "te-IN", kn: "kn-IN", ta: "ta-IN" }[lang]; u.lang = loc;
       const v = speechSynthesis.getVoices().find((x) => x.lang === loc); if (v) u.voice = v; speechSynthesis.speak(u);
     };
     const enable = (on) => { if (!$("#t-start")) return; ["#t-input", "#t-send", "#t-end"].forEach((s) => ($(s).disabled = !on)); $("#t-start").disabled = on; if (on) $("#t-input").focus(); };
@@ -1262,6 +1262,12 @@
   };
 
   // ---------------- go live
+  /** A suggested private ntfy topic, kept the same on this device so the steps don't change on reload. */
+  function alertTopic() {
+    let t = ""; try { t = localStorage.getItem("nestweb-alert-topic") || ""; } catch (e) { /* storage off */ }
+    if (!t) { t = "nestweb-" + Math.random().toString(36).slice(2, 8) + Math.random().toString(36).slice(2, 8); try { localStorage.setItem("nestweb-alert-topic", t); } catch (e) { /* ignore */ } }
+    return t;
+  }
   async function runDiagnostics(btn, out) {
     btn.disabled = true; const old = btn.innerHTML; btn.innerHTML = '<span class="spin" aria-hidden="true"></span>Checking… (up to 25 s)';
     out.innerHTML = "";
@@ -1293,6 +1299,14 @@
         ${[["Listening (speech to text)", p.stt], ["Speaking (text to speech)", p.tts], ["AI brain", p.llm], ["Phone line", p.telephony]].map(([k, v]) =>
           `<div style="display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)"><span>${k}</span><span class="small" style="color:${ok(v) ? "var(--good)" : "var(--warn)"};text-align:right">${esc(v)}</span></div>`).join("")}
         ${browser ? "" : `<button class="btn mt" id="diag">${icon("plug")}Check connections</button><div id="diag-out" class="small" aria-live="polite"></div>`}</div></section>
+      ${browser ? "" : `<section class="panel"><div class="panel-head"><h2>Booking alerts</h2></div><div class="panel-body small">
+        <p style="margin-top:0">${(h.alerts || []).length ? `<b style="color:var(--good)">On</b> (${esc(h.alerts.join(" and "))}). Your phone gets a notification the moment a caller books a site visit or asks for a callback.`
+          : `<b style="color:var(--warn)">Off.</b> Get a notification on your phone the moment a caller books a site visit or asks for a callback.`}</p>
+        ${(h.alerts || []).length ? "" : `<ol class="steps" style="margin:0 0 10px">
+          <li><b>Install the free ntfy app</b> <span class="muted">(Play Store / App Store, no account needed).</span></li>
+          <li><b>Pick a private topic name</b> <span class="muted">that nobody can guess, e.g. <code class="env">${esc(alertTopic())}</code>, and subscribe to it in the app.</span></li>
+          <li><b>In Cloudflare</b> <span class="muted">add a Secret <code class="env">ALERT_NTFY_TOPIC</code> with that name. Telegram also works: <code class="env">ALERT_TELEGRAM_BOT_TOKEN</code> + <code class="env">ALERT_TELEGRAM_CHAT_ID</code>.</span></li></ol>`}
+        <button class="btn" id="alert-test" ${(h.alerts || []).length ? "" : "disabled"}>${icon("chat")}Send test alert</button><div id="alert-out" class="small" aria-live="polite"></div></div></section>`}
       <section class="panel"><div class="panel-head"><h2>Recommended stack</h2></div><div class="panel-body small">
         <p style="margin-top:0"><b>Sarvam AI</b> for listening and speaking: built in India for Indian languages, detects when the caller switches language, and signs up in minutes with free starter credits.</p>
         <p><b>Claude or Sarvam-105B</b> as the AI brain. Claude follows the sales script most reliably; Sarvam-105B is cheapest and needs no extra account.</p>
@@ -1309,6 +1323,10 @@
       ${browser ? `<section class="panel"><div class="panel-body"><button class="btn danger" id="reset">Reset demo data</button><div class="small muted mt">Restores the sample leads and calls in this browser.</div></div></section>` : ""}</div></div>`;
     $$("#appearance .theme-toggle button").forEach((b) => (b.onclick = () => setTheme({ mode: b.dataset.mode })));
     if ($("#diag")) $("#diag").onclick = () => runDiagnostics($("#diag"), $("#diag-out"));
+    if ($("#alert-test")) $("#alert-test").onclick = async () => {
+      const b = $("#alert-test"); b.disabled = true;
+      try { const r = await API.post("/api/alerts/test"); $("#alert-out").textContent = r.ok ? "Sent. Check your phone." : r.message; }
+      catch (e) { $("#alert-out").textContent = e.message; } finally { b.disabled = false; } };
     applyTheme();
     const setBrand = (b1, b2) => { if (b1 !== undefined) theme.brand = b1; if (b2 !== undefined) theme.brand2 = b2; applyTheme(); saveTheme();
       if (hexOk(theme.brand)) { $("#c1").value = theme.brand; $("#h1").value = theme.brand; } if (hexOk(theme.brand2)) { $("#c2").value = theme.brand2; $("#h2").value = theme.brand2; }

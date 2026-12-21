@@ -204,7 +204,7 @@
     const { res, ov } = d; const B = res.buckets;
     const C = { ink: "1B1E29", muted: "5E6578", line: "E3E6EE", soft: "F4F5F8", brand: "4A3AD0" };
     const TONE = { callback: "C98A00", interested: "128A55", maybe: "4A3AD0", not_interested: "C0352B", unreached: "9AA1B4" };
-    const LCOL = { en: "257DE0", hi: "F47230", te: "00A888", kn: "C98A00" };
+    const LCOL = { en: "257DE0", hi: "F47230", te: "00A888", kn: "C98A00", ta: "9B3FB0" };
     const F = "Segoe UI";
     const W = 13.333;
     const base = (title, sub) => {

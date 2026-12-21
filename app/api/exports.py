@@ -23,7 +23,7 @@ from app.models import Call, Campaign, Lead
 
 router = APIRouter(prefix="/api/export", dependencies=[Depends(require_auth)])
 
-LANG_NAME = {"en": "English", "hi": "Hindi", "te": "Telugu", "kn": "Kannada"}
+LANG_NAME = {"en": "English", "hi": "Hindi", "te": "Telugu", "kn": "Kannada", "ta": "Tamil"}
 BUCKET_NAME = {"callback": "Call back", "interested": "Interested", "maybe": "Maybe",
                "not_interested": "Not interested", "unreached": "Not reached yet"}
 

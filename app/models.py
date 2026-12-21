@@ -38,7 +38,7 @@ class Agent(Base):
     opening_lines: Mapped[dict] = mapped_column(JSON, default=dict)  # lang -> first sentence (must disclose AI)
     qualification_questions: Mapped[list] = mapped_column(JSON, default=list)
     stages: Mapped[list] = mapped_column(JSON, default=list)  # ordered conversation stages
-    languages: Mapped[list] = mapped_column(JSON, default=lambda: ["en", "hi", "te", "kn"])
+    languages: Mapped[list] = mapped_column(JSON, default=lambda: ["en", "hi", "te", "kn", "ta"])
     default_language: Mapped[str] = mapped_column(String(5), default="en")
     voices: Mapped[dict] = mapped_column(JSON, default=dict)  # lang -> voice name override
     analysis_fields: Mapped[list] = mapped_column(JSON, default=list)  # post-call extraction schema

@@ -122,8 +122,9 @@ REAL_ESTATE_AGENT = dict(
         "hi": "नमस्ते {name} जी, मैं {persona}, {company} की AI असिस्टेंट बोल रही हूँ। आपने हमारे यहाँ घर लेने के बारे में पूछा था। क्या अभी दो मिनट बात हो सकती है?",
         "te": "నమస్తే {name} గారు, నేను {persona}, {company} నుండి AI అసిస్టెంట్‌ని. మీరు మా దగ్గర ఇల్లు కొనడం గురించి ఎంక్వైరీ చేశారు. ఇప్పుడు రెండు నిమిషాలు మాట్లాడవచ్చా?",
         "kn": "ನಮಸ್ಕಾರ {name} ಅವರೇ, ನಾನು {persona}, {company} ಕಡೆಯಿಂದ AI ಅಸಿಸ್ಟೆಂಟ್. ನೀವು ನಮ್ಮಲ್ಲಿ ಮನೆ ತಗೊಳ್ಳೋ ಬಗ್ಗೆ ವಿಚಾರಿಸಿದ್ರಿ. ಈಗ ಎರಡು ನಿಮಿಷ ಮಾತಾಡಬಹುದಾ?",
+        "ta": "வணக்கம் {name}, நான் {persona}, {company} சார்பா பேசுற AI அசிஸ்டன்ட். நீங்க எங்ககிட்ட வீடு வாங்குறது பத்தி விசாரிச்சிருந்தீங்க. இப்போ ஒரு ரெண்டு நிமிஷம் பேசலாமா?",
     },
-    languages=["en", "hi", "te", "kn"],
+    languages=["en", "hi", "te", "kn", "ta"],
     default_language="en",
     analysis_fields=[
         {"name": "city", "type": "selector", "options": ["Bengaluru", "Hyderabad", "Chennai", "Other", "Not decided"],
@@ -167,6 +168,10 @@ def ensure_starter_agents() -> bool:
                     "WHAT WE DON'T HAVE: no 1 BHK, commercial space, rentals or resale,",
                     "BUYERS' USE: buyers can live in, rent out or run a PG in what they buy; that's their choice. "
                     "WHAT WE DON'T HAVE: no 1 BHK, commercial space, homes for rent (we only sell) or resale,")
+            if "ta" not in (agent.languages or []) and (agent.opening_lines or {}).get("en", "").startswith("Hi {name}, this is {persona}"):
+                # Tamil added for the Chennai project.
+                agent.languages = list(agent.languages or []) + ["ta"]
+                agent.opening_lines = {**(agent.opening_lines or {}), "ta": REAL_ESTATE_AGENT["opening_lines"]["ta"]}
         if upgraded or db.scalar(select(Agent)):
             return False
         db.add(Agent(**REAL_ESTATE_AGENT))

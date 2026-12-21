@@ -61,6 +61,17 @@ LANGUAGES: dict[str, dict] = {
         "goodbye": "ನಿಮ್ಮ ಸಮಯಕ್ಕೆ ಧನ್ಯವಾದಗಳು. ಶುಭ ದಿನ!",
         "switch_ack": "ಖಂಡಿತ, ಕನ್ನಡದಲ್ಲಿ ಮಾತಾಡೋಣ.",
     },
+    "ta": {
+        "name": "Tamil",
+        "native": "தமிழ்",
+        "azure_locale": "ta-IN",
+        "voices": {"female": "ta-IN-PallaviNeural", "male": "ta-IN-ValluvarNeural"},
+        "script": (0x0B80, 0x0BFF),
+        "fillers": ["சரி.", "ஒரு நிமிஷம்.", "ஓகே."],
+        "reprompt": "ஹலோ, நான் பேசுறது கேக்குதா?",
+        "goodbye": "உங்க நேரத்துக்கு நன்றி. நல்ல நாளா இருக்கட்டும்!",
+        "switch_ack": "கண்டிப்பா, தமிழ்ல பேசலாம்.",
+    },
 }
 
 LOCALE_TO_LANG = {v["azure_locale"].lower(): k for k, v in LANGUAGES.items()}
@@ -73,13 +84,16 @@ _REQUEST_PATTERNS: dict[str, list[str]] = {
     "kn": [r"(switch|change)\s+(it\s+)?(to\s+)?kannada", r"kannada\s+(alli\s+)?(heli|helri|maatadi|matadi|maathadi)",
            r"kannada\s*[dn]?a?l?li\b", r"kannadal+i\b", r"(know|speak|talk)\s+kannada", r"ಕನ್ನಡ\s*(ಬರುತ್ತ|ಮಾತಾಡ)", r"kannadadalli", r"speak\s+(in\s+)?kannada", r"in\s+kannada",
            r"ಕನ್ನಡದಲ್ಲಿ", r"ಕನ್ನಡ\s*ದಲ್ಲಿ", r"kannada\s+(mathad|maatad|please|plz)"],
+    "ta": [r"(switch|change)\s+(it\s+)?(to\s+)?tamil", r"tamil\s*(la|le|il|lla)\b", r"(know|speak|talk)\s+tamil",
+           r"speak\s+(in\s+)?tamil", r"in\s+tamil", r"tamil\s+(pesunga|pesu|pesalama|please|plz)", r"தமிழ்\s*ல",
+           r"தமிழில்", r"தமிழ்\s*(தெரியும|பேச)"],
     "hi": [r"(switch|change)\s+(it\s+)?(to\s+)?hindi", r"hindi\s+(bolo|boliye|baat)",
            r"hindi\s*(me|mein|main)\b", r"(know|speak|talk)\s+hindi", r"हिंदी\s*(आती|बोल)", r"speak\s+(in\s+)?hindi", r"in\s+hindi", r"हिंदी\s*में", r"हिन्दी\s*में",
            r"hindi\s+(bolo|boliye|please|plz)"],
     "en": [r"(switch|change)\s+(it\s+)?(to\s+)?english", r"speak\s+(in\s+)?english", r"in\s+english", r"english\s*(lo|me|mein|alli|dalli)\b", r"english\s+please",
            r"इंग्लिश\s*में", r"ఇంగ్లీష్\s*లో", r"ಇಂಗ್ಲಿಷ್\s*ನಲ್ಲಿ"],
 }
-for _lang, _names in {"te": r"telugu|తెలుగు", "kn": r"kannada|ಕನ್ನಡ", "hi": r"hindi|हिंदी|हिन्दी", "en": r"english|ఇంగ్లీష్|ಇಂಗ್ಲಿಷ್|इंग्लिश"}.items():
+for _lang, _names in {"te": r"telugu|తెలుగు", "kn": r"kannada|ಕನ್ನಡ", "ta": r"tamil|தமிழ்", "hi": r"hindi|हिंदी|हिन्दी", "en": r"english|ఇంగ్లీష్|ಇಂಗ್ಲಿಷ್|इंग्लिश"}.items():
     # The whole reply is just the language's name, e.g. "Hindi." or "Telugu please" after "which language?"
     _REQUEST_PATTERNS[_lang].append(r"^\W*(" + _names + r")(\s+(please|plz|lo|me|mein|alli|ji|andi))?\W*$")
 _REQUEST_RE = {lang: re.compile("|".join(p), re.IGNORECASE) for lang, p in _REQUEST_PATTERNS.items()}
@@ -94,6 +108,7 @@ OPT_OUT_PATTERNS = re.compile(
         r"ಕಾಲ್\s+ಮಾಡ್ಬೇಡಿ", r"ಫೋನ್\s+ಮಾಡ್ಬೇಡಿ", r"call\s+madbedi", r"फ़?फोन\s+मत\s+करना", r"कॉल\s+मत\s+करना",
         r"(call|phone|kal)[\s-]*che+[\s-]*y+o+d+u", r"(call|phone|kal)[\s-]*che+[\s-]*y+akan?di", r"call\s+mat\s+karo",
         r"phone\s+mat\s+karo", r"(call|phone|kal)\s*madbedi",
+        r"கால்\s+பண்ணாத", r"போன்\s+பண்ணாத", r"திரும்ப\s+கால்", r"(call|phone)\s*panna(a)?d", r"(call|phone)\s+panna\s+vendam",
         r"remove\s+me\s+from", r"unsubscribe", r"do\s*n[o']?t\s+disturb", r"take\s+me\s+off",
     ]),
     re.IGNORECASE,
@@ -107,6 +122,7 @@ VOICEMAIL_PATTERNS = re.compile(
         r"అందుబాటులో\s+లే", r"స్విచ్\s+ఆఫ్", r"ಲಭ್ಯವಿಲ್ಲ", r"ಸ್ವಿಚ್\s+ಆಫ್",
         r"number\s+you\s+(have\s+)?dial", r"person\s+you\s+are\s+calling", r"आप\s+जिस\s+नंबर", r"मेलबॉक्स",
         r"మీరు\s+డయల్\s+చేసిన", r"ನೀವು\s+ಕರೆ\s+ಮಾಡಿದ", r"ನೀವು\s+ಡಯಲ್\s+ಮಾಡಿದ",
+        r"நீங்கள்\s+அழைக்கும்", r"தொடர்பு\s+கொள்ள\s+முடியவில்லை", r"ஸ்விட்ச்\s+ஆஃப்", r"குரல்\s+அஞ்சல்",
     ]),
     re.IGNORECASE,
 )
@@ -182,15 +198,16 @@ def asks_language_change(text: str) -> bool:
 
 _YES_RE = re.compile(
     r"^\W*(yes|yeah|yep|ya|haan?|ha|han|haa|ji\s*haan?|ok(ay)?|sure|please|continue|avunu|aa|sare|sari|howdu|houdu|"
-    r"ఆ|హా|అవును|సరే|ఓకే|ಹೌದು|ಹಾ|ಸರಿ|ಓಕೆ|हाँ|हां|हा|जी|ठीक|ओके)(\W+(ji|andi|please|sure|ok(ay)?|"
-    r"అండి|జీ|ರೀ|जी|है|హ|ಹ))*\W*$",
+    r"ఆ|హా|అవును|సరే|ఓకే|ಹೌದು|ಹಾ|ಸರಿ|ಓಕೆ|हाँ|हां|हा|जी|ठीक|ओके|ஆமா|ஆமாம்|சரி|ஓகே|ஹா|aama|aamam|seri)(\W+(ji|andi|please|sure|ok(ay)?|"
+    r"అండి|జీ|ರೀ|जी|है|హ|ಹ|ங்க))*\W*$",
     re.IGNORECASE)
-_NO_RE = re.compile(r"\b(no|nahi|nahin|ledu|vaddu|illa|beda|beḍa)\b|వద్దు|లేదు|ಬೇಡ|ಇಲ್ಲ|नहीं|नही", re.IGNORECASE)
+_NO_RE = re.compile(r"\b(no|nahi|nahin|ledu|vaddu|illa|beda|beḍa|vendam|venam)\b|వద్దు|లేదు|ಬೇಡ|ಇಲ್ಲ|नहीं|नही|இல்ல|வேண்டாம்|வேணாம்", re.IGNORECASE)
 
 
 # What background noise usually comes back as from speech-to-text: one filler word and nothing else.
 _NOISE_WORDS = {"ok", "okay", "okey", "hmm", "hm", "mm", "mmm", "ha", "haa", "aa", "ah", "aah", "oh", "uh", "um", "huh",
-                "ఆ", "హా", "హ", "ఓకే", "హ్మ్", "ಹಾ", "ಆ", "ಓಕೆ", "ಹ್ಮ್", "हा", "आ", "ओके", "हम्म", "हं", "ओह"}
+                "ఆ", "హా", "హ", "ఓకే", "హ్మ్", "ಹಾ", "ಆ", "ಓಕೆ", "ಹ್ಮ್", "हा", "आ", "ओके", "हम्म", "हं", "ओह",
+                "ஆ", "ம்ம்", "ஹ்ம்", "ஓகே"}
 
 
 def is_noise_word(text: str) -> bool:
@@ -203,21 +220,22 @@ _CONTINUERS = {"hmm", "hm", "hmmm", "mm", "mmm", "mhm", "mmhmm", "mm-hmm", "uh-h
                "okey", "k", "yeah", "ya", "yes", "yep", "right", "sure", "haan", "han", "ha", "haa", "hā", "achha", "acha",
                "accha", "theek", "theek hai", "ji", "aa", "avunu", "sare", "sari", "houdu", "howdu", "hoon", "hu",
                "ఆ", "హా", "హ", "హ్మ్", "హూ", "ఊ", "సరే", "అవును", "ఓకే", "ఓ", "ಹಾ", "ಹ್ಮ್", "ಹೂಂ", "ಹೂ", "ಸರಿ", "ಹೌದು",
-               "ಓಕೆ", "हाँ", "हां", "हा", "हम्म", "हं", "हूँ", "अच्छा", "ठीक", "ठीक है", "ओके", "जी", "हम"}
+               "ಓಕೆ", "ஆமா", "ஆமாம்", "சரி", "ம்ம்", "ஹ்ம்", "ஓகே", "ஆ", "aama", "seri", "हाँ", "हां", "हा", "हम्म", "हं", "हूँ", "अच्छा", "ठीक", "ठीक है", "ओके", "जी", "हम"}
 _HESITATIONS = {"um", "umm", "ummm", "uh", "uhh", "uhm", "er", "erm", "ah", "aah", "ahh", "eh", "matlab", "woh", "wo",
                 "ante", "adhi", "ade", "andre", "उम्म", "उम", "अं", "ऊं", "अ", "आ", "मतलब", "वो", "అంటే", "అదీ", "అది", "ఉమ్",
-                "ఉం", "అం", "ఏ", "ఆం", "ಅಂದ್ರೆ", "ಅದು", "ಅ", "ಉಮ್", "ಅಂ", "ಏ"}
+                "ఉం", "అం", "ఏ", "ఆం", "ಅಂದ್ರೆ", "ಅದು", "ಅ", "ಉಮ್", "ಅಂ", "ಏ",
+                "அது", "அதாவது", "உம்", "அ", "ஏ"}
 _HOLD_RE = re.compile(r"^\W*((no|oh|arey|are|aa|haan|ha|ok|okay)[\s,]+)?(wait|hold on|one (sec|second|minute|min)|just a (sec|second|minute)|give me a (sec|second|minute)|"
                       r"ek (minute|second|min)|ruko|rukiye|ruk jao|ఒక్క నిమిషం|ఆగండి|ఆగు|ಒಂದ್? ?ನಿಮಿಷ|ಒಂದು ನಿಮಿಷ|ಇರಿ|"
-                      r"एक मिनट|रुको|रुकिए)(?=[\s,.!?।]|$).{0,20}$", re.IGNORECASE)
-_PARTICLES = {"andi", "ji", "please", "sir", "madam", "ree", "అండి", "జీ", "ರೀ", "जी", "సార్", "ಸರ್"}
+                      r"एक मिनट|रुको|रुकिए|ஒரு நிமிஷம்|ஒரு நிமிடம்|இருங்க|oru nimisham)(?=[\s,.!?।]|$).{0,20}$", re.IGNORECASE)
+_PARTICLES = {"andi", "ji", "please", "sir", "madam", "ree", "అండి", "జీ", "ರೀ", "जी", "సార్", "ಸರ್", "ங்க", "சார்"}
 _NEGATIVES = {"no", "nope", "nah", "nahi", "nahin", "ledu", "vaddu", "illa", "beda", "mm-mm", "uh-uh", "nuh-uh",
-              "లేదు", "వద్దు", "ಇಲ್ಲ", "ಬೇಡ", "नहीं", "नही", "ना"}
+              "లేదు", "వద్దు", "ಇಲ್ಲ", "ಬೇಡ", "नहीं", "नही", "ना", "இல்ல", "வேண்டாம்", "வேணாம்", "vendam"}
 
 
 _LINE_CHECK_RE = re.compile(
-    r"^\W*((hello|hallo|helo|halo|హలో|ಹಲೋ|हैलो|हेलो)\W*){1,4}$|can\s+you\s+hear\s+me|are\s+you\s+there|"
-    r"(sun|sunai)\s*(rahe|rahi|de)|सुनाई\s+दे|सुन\s+रह|వినిపిస్తుందా|వినిపిస్తోందా|ఉన్నారా|ಕೇಳಿಸ್ತಿದ|ಕೇಳಿಸುತ್ತ|ಇದ್ದೀರಾ",
+    r"^\W*((hello|hallo|helo|halo|హలో|ಹಲೋ|हैलो|हेलो|ஹலோ)\W*){1,4}$|can\s+you\s+hear\s+me|are\s+you\s+there|"
+    r"(sun|sunai)\s*(rahe|rahi|de)|सुनाई\s+दे|सुन\s+रह|వినిపిస్తుందా|వినిపిస్తోందా|ఉన్నారా|கேக்குதா|கேட்குதா|இருக்கீங்களா|ಕೇಳಿಸ್ತಿದ|ಕೇಳಿಸುತ್ತ|ಇದ್ದೀರಾ",
     re.IGNORECASE)
 
 

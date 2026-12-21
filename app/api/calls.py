@@ -54,7 +54,7 @@ def get_call(call_id: int, db: Session = Depends(get_db)):
             "company": agent.company_name if agent else "", "tasks": [to_dict(t) for t in tasks]}
 
 
-LANG_NAMES = {"en": "English", "hi": "Hindi", "te": "Telugu", "kn": "Kannada"}
+LANG_NAMES = {"en": "English", "hi": "Hindi", "te": "Telugu", "kn": "Kannada", "ta": "Tamil"}
 
 
 @router.get("/calls/{call_id}/report.txt", response_class=PlainTextResponse)
@@ -225,7 +225,21 @@ def health():
         "demo_mode": settings.telephony_provider == "demo",
         "auth": bool(settings.admin_token),
         "timezone": settings.timezone,
+        "alerts": __import__("app.alerts", fromlist=["channels"]).channels(),
     }
+
+
+@router.post("/alerts/test")
+async def alerts_test():
+    """Send a test booking alert to every configured channel (ntfy / Telegram)."""
+    from app.alerts import channels, notify
+
+    if not channels():
+        return {"ok": False, "sent": [], "message": "No alert channel is set up yet."}
+    sent = await notify("Test alert from NestWeb CRM", "Booking alerts are working. You'll get one like this "
+                        "whenever a caller books a site visit or asks for a callback.",
+                        settings.public_base_url.rstrip("/") + "/#calls")
+    return {"ok": bool(sent), "sent": sent, "message": "Sent" if sent else "The alert service refused it: check the topic or bot settings."}
 
 
 @router.get("/diagnostics")

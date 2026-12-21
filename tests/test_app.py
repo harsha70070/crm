@@ -334,3 +334,33 @@ def test_old_real_estate_agent_is_upgraded_to_portfolio(client):
         assert "BENGALURU" in a.business_context and "Chennai" in a.business_context
         assert any(f["name"] == "city" for f in a.analysis_fields)
         assert b.business_context == "My own real project facts."
+
+
+def test_booking_sends_alert(client, agent_id, monkeypatch):
+    import app.alerts as alerts
+    sent = []
+
+    class FakeClient:
+        def __init__(self, *a, **k): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def post(self, url, json=None, **k):
+            sent.append((url, json))
+            class R:
+                def raise_for_status(self): pass
+            return R()
+
+    monkeypatch.setenv("ALERT_NTFY_TOPIC", "nestweb-test-topic")
+    monkeypatch.setattr(alerts.httpx, "AsyncClient", FakeClient)
+    lead = client.post("/api/leads", json={"name": "Anitha", "phone": "9876547771", "consent": True}).json()
+    events = _run_simulator(client, agent_id, ["Yes, tell me.", "I run a bakery.", "Chennai", "More customers.",
+                                               "About 10,000 a month.", "Next week.", "Tomorrow at 5 pm."], lead_id=lead["id"])
+    _wait_call_done(client, events[0]["call_id"])
+    import time
+    for _ in range(40):
+        if sent: break
+        time.sleep(0.1)
+    assert sent and sent[0][1]["topic"] == "nestweb-test-topic"
+    assert "booked" in sent[0][1]["title"] and "Anitha" in sent[0][1]["title"] and "+919876547771" in sent[0][1]["message"]
+    assert client.get("/api/health").json()["alerts"] == ["ntfy"]
+    assert client.post("/api/alerts/test").json()["ok"]

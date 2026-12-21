@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import re
 
-_SIR_MADAM = r"sir|madam|ma'?am|mam|सर|मैडम|मैम|సార్|సర్|మేడమ్|మేడం|ಸರ್|ಮೇಡಂ|ಮೇಡಮ್"
+_SIR_MADAM = r"sir|madam|சார்|மேடம்|ma'?am|mam|सर|मैडम|मैम|సార్|సర్|మేడమ్|మేడం|ಸರ್|ಮೇಡಂ|ಮೇಡಮ್"
 _L = r"\w\u0900-\u0963\u0966-\u0dff"  # letters of the Indian scripts, minus the danda (।)
 _SIR_RE = re.compile(r"(?:,\s*)?(?<![" + _L + r"])(?:" + _SIR_MADAM + r")(?![" + _L + r"])\s*,?", re.IGNORECASE)
 _PARTICLE = r"అండి|జీ|ji|जी|andi"
@@ -24,7 +24,7 @@ _SPOKEN = [  # written shorthand -> how people say it
     (re.compile(r"\be\.g\.,?", re.I), "for example"), (re.compile(r"\bapprox\.?", re.I), "about"),
     (re.compile(r"\s&\s"), " and "),
 ]
-_RANGE_WORD = {"te": " నుండి ", "hi": " से ", "kn": " ರಿಂದ ", "en": " to "}
+_RANGE_WORD = {"te": " నుండి ", "hi": " से ", "kn": " ರಿಂದ ", "ta": " முதல் ", "en": " to "}
 
 
 def spoken_text(s: str) -> str:

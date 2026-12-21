@@ -11,19 +11,22 @@ import re
 P: dict[str, dict[str, str]] = {
     "opening": {
         "en": "Hello{name_part}, this is {persona}, an AI assistant calling from {company}. {pitch_en} "
-              "Is this a good time to talk for two minutes? You can also speak in Hindi, Telugu or Kannada.",
+              "Is this a good time to talk for two minutes? You can also speak in Hindi, Telugu, Kannada or Tamil.",
         "hi": "नमस्ते{name_part}, मेरा नाम {persona} है, मैं {company} से एक AI असिस्टेंट हूँ। {pitch_hi} "
               "क्या अभी दो मिनट बात करने का सही समय है?",
         "te": "నమస్తే{name_part}, నా పేరు {persona}, నేను {company} నుండి AI అసిస్టెంట్‌ని. {pitch_te} "
               "ఇప్పుడు రెండు నిమిషాలు మాట్లాడవచ్చా?",
         "kn": "ನಮಸ್ಕಾರ{name_part}, ನನ್ನ ಹೆಸರು {persona}, ನಾನು {company} ಕಡೆಯಿಂದ AI ಸಹಾಯಕ. {pitch_kn} "
               "ಈಗ ಎರಡು ನಿಮಿಷ ಮಾತನಾಡಬಹುದಾ?",
+        "ta": "வணக்கம்{name_part}, என் பெயர் {persona}, நான் {company} சார்பா பேசுற AI உதவியாளர். {pitch_ta} "
+              "இப்போ ஒரு ரெண்டு நிமிஷம் பேசலாமா?",
     },
     "pitch": {
         "en": "We help businesses like yours get more customers.",
         "hi": "हम आप जैसे बिज़नेस को ज़्यादा ग्राहक पाने में मदद करते हैं।",
         "te": "మీలాంటి వ్యాపారాలకు ఎక్కువ కస్టమర్లను పొందడంలో మేము సహాయం చేస్తాము.",
         "kn": "ನಿಮ್ಮಂತಹ ವ್ಯಾಪಾರಗಳಿಗೆ ಹೆಚ್ಚು ಗ್ರಾಹಕರನ್ನು ಪಡೆಯಲು ನಾವು ಸಹಾಯ ಮಾಡುತ್ತೇವೆ.",
+        "ta": "உங்களை மாதிரி பிசினஸ்களுக்கு அதிக கஸ்டமர்களை கொண்டுவர நாங்க உதவுறோம்.",
     },
     "ask_business": {
         "en": "Great! To start, what kind of business do you run?",
@@ -94,24 +97,28 @@ P: dict[str, dict[str, str]] = {
         "hi": "कोई बात नहीं, आपके समय के लिए धन्यवाद। कभी ज़रूरत हो तो हमें ज़रूर याद कीजिए। आपका दिन शुभ हो!",
         "te": "అర్థమైంది అండి, మీ సమయానికి ధన్యవాదాలు. ఎప్పుడైనా అవసరమైతే మమ్మల్ని సంప్రదించండి. శుభదినం!",
         "kn": "ಅರ್ಥವಾಯಿತು, ನಿಮ್ಮ ಸಮಯಕ್ಕೆ ಧನ್ಯವಾದಗಳು. ಯಾವಾಗಲಾದರೂ ಅಗತ್ಯವಿದ್ದರೆ ನಮ್ಮನ್ನು ಸಂಪರ್ಕಿಸಿ. ಶುಭ ದಿನ!",
+        "ta": "புரியுது, உங்க நேரத்துக்கு நன்றி. ஏதாவது தேவைன்னா, ஒரு கால் பண்ணுங்க. நல்ல நாளா இருக்கட்டும்!",
     },
     "opt_out": {
         "en": "Understood. I've removed your number and you won't get calls from us again. Sorry for the trouble.",
         "hi": "ठीक है। आपका नंबर हटा दिया गया है, अब आपको हमारी तरफ़ से कॉल नहीं आएगी। असुविधा के लिए खेद है।",
         "te": "సరే అండి. మీ నంబర్ తొలగించాము, ఇకపై మా నుండి కాల్స్ రావు. ఇబ్బందికి క్షమించండి.",
         "kn": "ಸರಿ. ನಿಮ್ಮ ನಂಬರ್ ತೆಗೆದುಹಾಕಿದ್ದೇವೆ, ಇನ್ನು ಮುಂದೆ ನಮ್ಮಿಂದ ಕಾಲ್ ಬರುವುದಿಲ್ಲ. ತೊಂದರೆಗೆ ಕ್ಷಮಿಸಿ.",
+        "ta": "புரியுது. உங்க நம்பரை நீக்கிட்டோம், இனிமே எங்ககிட்ட இருந்து கால் வராது. சிரமத்துக்கு மன்னிக்கணும்.",
     },
     "is_ai": {
         "en": "Yes, I'm an AI assistant calling on behalf of {company}. If you prefer, I can connect you to a person on our team.",
         "hi": "जी हाँ, मैं {company} की ओर से एक AI असिस्टेंट हूँ। आप चाहें तो आपको हमारी टीम के किसी सदस्य से जोड़ा जा सकता है।",
         "te": "అవును, నేను {company} తరఫున మాట్లాడుతున్న AI అసిస్టెంట్‌ని. మీకు కావాలంటే మా టీమ్‌లోని వ్యక్తితో కనెక్ట్ చేయగలను.",
         "kn": "ಹೌದು, ನಾನು {company} ಪರವಾಗಿ ಮಾತನಾಡುತ್ತಿರುವ AI ಸಹಾಯಕ. ನಿಮಗೆ ಬೇಕಾದರೆ ನಮ್ಮ ತಂಡದ ವ್ಯಕ್ತಿಯ ಜೊತೆ ಸಂಪರ್ಕಿಸಬಹುದು.",
+        "ta": "ஆமா, நான் {company} சார்பா பேசுற AI உதவியாளர். வேணும்னா, எங்க டீம்ல ஒருத்தர்கிட்ட இணைக்கிறேன்.",
     },
     "transfer": {
         "en": "Of course, connecting you to a member of our team now. Please hold.",
         "hi": "ज़रूर, आपको अभी हमारी टीम से जोड़ा जा रहा है। कृपया लाइन पर बने रहिए।",
         "te": "తప్పకుండా, మిమ్మల్ని ఇప్పుడే మా టీమ్‌కి కనెక్ట్ చేస్తున్నాను. దయచేసి లైన్‌లో ఉండండి.",
         "kn": "ಖಂಡಿತ, ನಿಮ್ಮನ್ನು ಈಗಲೇ ನಮ್ಮ ತಂಡಕ್ಕೆ ಸಂಪರ್ಕಿಸುತ್ತಿದ್ದೇನೆ. ದಯವಿಟ್ಟು ಲೈನ್‌ನಲ್ಲಿರಿ.",
+        "ta": "கண்டிப்பா, இப்போவே எங்க டீம்ல ஒருத்தர்கிட்ட இணைக்கிறேன். கொஞ்சம் லைன்ல இருங்க.",
     },
     "price": {
         "en": "Our plans are affordable and depend on your needs; our specialist will share exact pricing in a quick demo.",
@@ -124,52 +131,60 @@ P: dict[str, dict[str, str]] = {
         "hi": "नमस्ते, मैं {company} से AI असिस्टेंट {persona} हूँ। हम आपको बाद में फिर कॉल करेंगे। धन्यवाद!",
         "te": "నమస్తే, నేను {company} నుండి AI అసిస్టెంట్ {persona}. మేము మీకు తర్వాత మళ్ళీ కాల్ చేస్తాము. ధన్యవాదాలు!",
         "kn": "ನಮಸ್ಕಾರ, ನಾನು {company} ಕಡೆಯಿಂದ AI ಸಹಾಯಕ {persona}. ನಾವು ನಿಮಗೆ ನಂತರ ಮತ್ತೆ ಕಾಲ್ ಮಾಡುತ್ತೇವೆ. ಧನ್ಯವಾದಗಳು!",
+        "ta": "வணக்கம், நான் {persona}, {company} சார்பா பேசுற AI உதவியாளர். அப்புறம் திரும்ப கூப்பிடுறோம். நன்றி!",
     },
     "didnt_catch": {
         "en": "Sorry, I didn't quite catch that. Could you say it again?",
         "hi": "माफ़ कीजिए, आवाज़ ठीक से नहीं आई। क्या आप दोबारा बता सकते हैं?",
         "te": "క్షమించండి, సరిగ్గా వినిపించలేదు. మళ్ళీ చెప్పగలరా?",
         "kn": "ಕ್ಷಮಿಸಿ, ಸರಿಯಾಗಿ ಕೇಳಿಸಲಿಲ್ಲ. ಮತ್ತೊಮ್ಮೆ ಹೇಳುತ್ತೀರಾ?",
+        "ta": "மன்னிக்கணும், சரியா கேக்கல. இன்னொரு தடவை சொல்றீங்களா?",
     },
     "tech_problem": {
         "en": "Sorry, I'm having a technical problem. Our team will call you back shortly.",
         "hi": "माफ़ कीजिए, कुछ तकनीकी दिक्कत है। हमारी टीम आपको जल्दी कॉल करेगी।",
         "te": "క్షమించండి, చిన్న టెక్నికల్ సమస్య వచ్చింది. మా టీమ్ మీకు త్వరలో కాల్ చేస్తుంది.",
         "kn": "ಕ್ಷಮಿಸಿ, ಸ್ವಲ್ಪ ತಾಂತ್ರಿಕ ತೊಂದರೆ ಆಗಿದೆ. ನಮ್ಮ ತಂಡ ನಿಮಗೆ ಬೇಗ ಕಾಲ್ ಮಾಡುತ್ತೆ.",
+        "ta": "மன்னிக்கணும், ஒரு சின்ன டெக்னிக்கல் பிரச்சனை. எங்க டீம் உங்களுக்கு சீக்கிரம் கால் பண்ணுவாங்க.",
     },
     "offer_switch": {
         "en": "Shall we continue in English?",
         "hi": "क्या हम हिंदी में बात करें?",
         "te": "తెలుగులో మాట్లాడదామా?",
         "kn": "ಕನ್ನಡದಲ್ಲಿ ಮಾತಾಡೋಣವಾ?",
+        "ta": "தமிழ்ல பேசலாமா?",
     },
     "i_hear_you": {
         "en": "Yes, I can hear you.",
         "hi": "हाँ, मुझे आपकी आवाज़ आ रही है।",
         "te": "ఆ, వినిపిస్తోంది అండి.",
         "kn": "ಹಾ, ಕೇಳಿಸ್ತಿದೆ.",
+        "ta": "ஆமா, கேக்குது.",
     },
     "take_your_time": {
         "en": "No rush, take your time.",
         "hi": "कोई जल्दी नहीं, आराम से सोचिए।",
         "te": "పర్వాలేదు, నెమ్మదిగా ఆలోచించండి.",
         "kn": "ಪರವಾಗಿಲ್ಲ, ನಿಧಾನವಾಗಿ ಯೋಚಿಸಿ.",
+        "ta": "பரவாயில்ல, நிதானமா யோசிங்க.",
     },
     "sure_wait": {
         "en": "Sure, I'll wait.",
         "hi": "हाँ, ज़रूर, मैं रुकती हूँ।",
         "te": "సరే, నేను వెయిట్ చేస్తాను.",
         "kn": "ಸರಿ, ನಾನು ಕಾಯ್ತೀನಿ.",
+        "ta": "சரி, நான் வெயிட் பண்றேன்.",
     },
     "ack": {
         "en": "Got it, thank you.",
         "hi": "जी, धन्यवाद।",
         "te": "సరే అండి, ధన్యవాదాలు.",
         "kn": "ಸರಿ, ಧನ್ಯವಾದಗಳು.",
+        "ta": "சரி, நன்றி.",
     },
 }
 
-NAME_SUFFIX = {"en": "", "hi": " जी", "te": " గారు", "kn": " ಅವರೇ"}
+NAME_SUFFIX = {"en": "", "hi": " जी", "te": " గారు", "kn": " ಅವರೇ", "ta": ""}
 
 
 def phrase(key: str, lang: str, **kw) -> str:
@@ -185,7 +200,7 @@ def phrase(key: str, lang: str, **kw) -> str:
 def default_opening(lang: str, persona: str, company: str, lead_name: str = "", pitch: str | None = None) -> str:
     first = (lead_name or "").split()[0] if lead_name else ""
     name_part = f" {first}{NAME_SUFFIX.get(lang, '')}" if first else ""
-    pitches = {f"pitch_{l}": phrase("pitch", l) for l in ("en", "hi", "te", "kn")}
+    pitches = {f"pitch_{l}": phrase("pitch", l) for l in ("en", "hi", "te", "kn", "ta")}
     if pitch and lang == "en":
         pitches["pitch_en"] = pitch
     return phrase("opening", lang, name_part=name_part, persona=persona, company=company, **pitches)

@@ -12,9 +12,9 @@
 <link href="https://fonts.googleapis.com/css2?family=Hind:wght@400;500;600&family=Hind+Guntur:wght@400;600&family=Hind+Mysuru:wght@400;600&display=swap" rel="stylesheet">
 <style>
   :root { --bg: #f4f5f8; --card: #fff; --ink: #0b0d14; --text: #1b1e29; --muted: #575e72; --line: #e3e6ee; --brand: #5b4ae0; --brand-ink: #fff;
-    --good: #128a55; --bad: #c0352b; --en: #257de0; --hi: #f47230; --te: #00a888; --kn: #c98a00; color-scheme: light; }
+    --good: #128a55; --bad: #c0352b; --en: #257de0; --hi: #f47230; --te: #00a888; --kn: #c98a00; --ta: #9b3fb0; color-scheme: light; }
   @media (prefers-color-scheme: dark) { :root { --bg: #000; --card: #12131a; --ink: #fff; --text: #e8eaf2; --muted: #a3a9ba; --line: #262836; --brand: #8b7cf6; --brand-ink: #0b0d14;
-    --good: #2fbf7f; --bad: #ff6b5e; --en: #338ced; --hi: #e76624; --te: #00a888; --kn: #d28e05; color-scheme: dark; } }
+    --good: #2fbf7f; --bad: #ff6b5e; --en: #338ced; --hi: #e76624; --te: #00a888; --kn: #d28e05; --ta: #c26fd8; color-scheme: dark; } }
   * { box-sizing: border-box; }
   html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); font: 16px/1.5 Hind, "Hind Guntur", "Hind Mysuru", system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-text-size-adjust: 100%; }
   :lang(te) { font-family: "Hind Guntur", Hind, system-ui, sans-serif; } :lang(kn) { font-family: "Hind Mysuru", Hind, system-ui, sans-serif; }
@@ -120,7 +120,7 @@
   "use strict";
   const $ = (s) => document.querySelector(s);
   const token = decodeURIComponent(location.pathname.split("/").filter(Boolean).pop() || "");
-  const LN = { en: ["English", "English"], hi: ["हिन्दी", "Hindi"], te: ["తెలుగు", "Telugu"], kn: ["ಕನ್ನಡ", "Kannada"] };
+  const LN = { en: ["English", "English"], hi: ["हिन्दी", "Hindi"], te: ["తెలుగు", "Telugu"], kn: ["ಕನ್ನಡ", "Kannada"], ta: ["தமிழ்", "Tamil"] };
   let info = { persona: "our assistant", company: "", languages: ["en"], voice_ready: false };
   const err = (m) => { const e = $("#err"); e.textContent = m; e.hidden = !m; };
   const show = (id) => ["intro", "call", "done"].forEach((x) => ($("#" + x).hidden = x !== id));

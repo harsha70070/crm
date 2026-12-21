@@ -229,3 +229,16 @@ def test_background_voices_are_ignored():
     assert utter(1800, "कोण रचित ना आता पडली")                                        # quieter + other language
     assert not utter(3800, "Hindi mein baat karte hain")                             # a request always counts
     assert not utter(3900, "ಸರಿ, Sunday ಬರ್ತೀನಿ")
+
+
+def test_tamil():
+    from app.voice.languages import (LanguageTracker, OPT_OUT_PATTERNS as O, classify_short, detect_language_request,
+                                     detect_script_language, is_line_check)
+    from app.voice.phrases import phrase
+    assert detect_language_request("Tamil la pesunga") == "ta" and detect_language_request("தமிழ்ல பேசுங்க") == "ta"
+    assert detect_script_language("எனக்கு சென்னையில 2 BHK வேணும்") == "ta"
+    t = LanguageTracker(current="en", allowed=["en", "hi", "te", "kn", "ta"])
+    assert t.update("எனக்கு சென்னையில வீடு வேணும்").offer == "ta" and t.update("ஆமா").lang == "ta"
+    assert classify_short("ஆமா") == "continuer" and classify_short("ஒரு நிமிஷம்") == "hold" and classify_short("வேண்டாம்") == "negative"
+    assert O.search("இனிமே கால் பண்ணாதீங்க") and is_line_check("ஹலோ ஹலோ")
+    assert phrase("offer_switch", "ta") == "தமிழ்ல பேசலாமா?"

@@ -122,8 +122,20 @@ async def finalize_call(call_id: int, transcript: list[dict], collected: dict, o
                 db.add(Task(lead_id=lead.id, call_id=call.id, type="follow_up",
                             title=f"Follow up with {lead.name or lead.phone}", due_at=utcnow() + timedelta(hours=4)))
         payload = _call_payload(call)
+        booking_alerts = []
+        if call.lead_id and scheduled:
+            from app.alerts import booking_message
+            lead = db.get(Lead, call.lead_id)
+            for s in scheduled:
+                booking_alerts.append(booking_message(
+                    s.get("type", "callback"), lead.name or "", lead.phone or "", s.get("when_text") or _fmt_when(s.get("when")),
+                    payload, settings.public_base_url))
 
     bus.publish({"type": "call_completed", "call": payload})
+    if booking_alerts:
+        from app.alerts import notify
+        for title, message, url in booking_alerts:
+            asyncio.create_task(notify(title, message, url))
     if settings.outbound_webhook_url:
         asyncio.create_task(_send_webhook(payload))
 
@@ -159,6 +171,16 @@ def _to_utc_naive(local_dt: datetime) -> datetime:
     if isinstance(local_dt, str):
         local_dt = datetime.fromisoformat(local_dt)
     return local_dt.replace(tzinfo=ZoneInfo(settings.timezone)).astimezone(ZoneInfo("UTC")).replace(tzinfo=None)
+
+
+def _fmt_when(when) -> str:
+    if not when:
+        return ""
+    try:
+        dt = when if isinstance(when, datetime) else datetime.fromisoformat(str(when))
+        return dt.strftime("%a %d %b, %I:%M %p").replace(" 0", " ")
+    except Exception:
+        return str(when)
 
 
 def _call_payload(call: Call) -> dict:
