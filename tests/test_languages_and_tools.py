@@ -192,3 +192,17 @@ def test_live_call_findings():
     t2 = LanguageTracker(current="en", allowed=["en", "te"])
     t2.update("Can we talk in Telugu?")
     assert t2.update("But yet be a mile accurate today").offer is None         # chosen language is final
+
+
+def test_never_half_a_sentence():
+    from app.voice.naturalness import Naturalizer
+    n = Naturalizer(); n.new_turn()
+    out = [n.clean(x) for x in ["Thirty lakhs, okay.", "Which city?", "In Hyderabad, we have plots.", "In Bengaluru,",
+                                "Nest Grove has plots.", "So, which city works for you?"]]
+    assert out[3] == "" and out[4] == "" and out[5] == "So, which city works for you?"
+
+
+def test_romanised_and_short_yes():
+    from app.voice.languages import OPT_OUT_PATTERNS as O, looks_english
+    assert O.search("Marie-Callche Yoddu")
+    assert looks_english("Yes it is a good time") and not looks_english("Mujhe mein garcha ke")
