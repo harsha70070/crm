@@ -27,7 +27,7 @@ _SPOKEN = [  # written shorthand -> how people say it
 _RANGE_WORD = {"te": " నుండి ", "hi": " से ", "kn": " ರಿಂದ ", "ta": " முதல் ", "en": " to "}
 
 
-def spoken_text(s: str) -> str:
+def spoken_text(s: str, female: bool = True) -> str:
     """Remove what can't be spoken (markdown, list markers, emojis, links) and expand written shorthand."""
     from app.voice.languages import detect_script_language
 
@@ -52,7 +52,39 @@ def spoken_text(s: str) -> str:
 
     indic = [c for c in (_word_script(w) for w in s.split()) if c]
     lang = detect_script_language(s) or (max(set(indic), key=indic.count) if indic else "en")
-    return re.sub(r"(?<=\d)\s*[-–]\s*(?=\d)", _RANGE_WORD.get(lang, " to "), s)
+    s = re.sub(r"(?<=\d)\s*[-–]\s*(?=\d)", _RANGE_WORD.get(lang, " to "), s)
+    return fix_grammar(s, lang, female)
+
+
+# Priya is a woman. Hindi marks the speaker's gender on the verb, and AI models often slip into the masculine.
+# These endings only ever describe "I" (हूँ is first person singular; -ऊँगा is "I will"), so they are safe to fix.
+_HI_FEMININE = [
+    (re.compile(r"(\S+)ता(\s+)(हूँ|हूं)"), r"\1ती\2\3"),              # करता हूँ -> करती हूँ
+    (re.compile(r"(\S+)ता(\s+)(नहीं\s+)?(हूँ|हूं)"), r"\1ती\2\3\4"),
+    (re.compile(r"(?<=\s)रहा(\s+)(हूँ|हूं)"), r"रही\1\2"),         # बता रहा हूँ -> बता रही हूँ
+    (re.compile(r"(?<=\s)(गया|आया|हुआ)(\s+)(हूँ|हूं)"), lambda m: {"गया": "गई", "आया": "आई", "हुआ": "हुई"}[m.group(1)] + m.group(2) + m.group(3)),
+    (re.compile(r"(ूँ|ूं|ऊँ|ऊं)गा(?=\W|$)"), r"\1गी"),                      # भेजूँगा -> भेजूँगी
+    (re.compile(r"(मैं(?:\s+\S+){0,3}?\s+)(समझ|आ|जा|भूल|पहुँच|पहुंच)\s+गया(?=\W|$)"), r"\1\2 गई"),  # मैं समझ गया -> गई
+    (re.compile(r"(मैं(?:\s+\S+){0,4}?\s+)रहा(\s+)था(?=\W|$)"), r"\1रही\2थी"),
+    (re.compile(r"(मैं(?:\s+\S+){0,4}?\s+)(\S+)(ता|रहा)(\s+)था(?=\W|$)"),
+     lambda m: m.group(1) + m.group(2) + ("ती" if m.group(3) == "ता" else "रही") + m.group(4) + "थी"),
+]
+# English-style honorifics or other languages' particles that slip into the wrong language.
+_WRONG_PARTICLE = {
+    "kn": [(re.compile(r"\s*(ಅಂಡಿ|అండి)(?=[\s,.!?]|$)"), "")],
+    "ta": [(re.compile(r"\s*(అండి|ಅಂಡಿ|ரீ)(?=[\s,.!?]|$)"), "")],
+    "hi": [(re.compile(r"\s*(అండి|ಅಂಡಿ|ರೀ)(?=[\s,.!?]|$)"), "")],
+}
+
+
+def fix_grammar(s: str, lang: str, female: bool = True) -> str:
+    """Safe, rule-based corrections for slips the language model makes in Indian languages."""
+    if lang == "hi" and female:
+        for rx, rep in _HI_FEMININE:
+            s = rx.sub(rep, s)
+    for rx, rep in _WRONG_PARTICLE.get(lang, []):
+        s = rx.sub(rep, s)
+    return s
 
 
 def _tidy(s: str) -> str:
@@ -84,8 +116,9 @@ _ACK_OPENER_RE = re.compile(
 
 
 class Naturalizer:
-    def __init__(self, sir_every_turns: int = 10 ** 6, caller_name: str = ""):  # never: people found it robotic
+    def __init__(self, sir_every_turns: int = 10 ** 6, caller_name: str = "", female: bool = True):  # sir: never, people found it robotic
         self.caller_name = (caller_name or "").strip()
+        self.female = female
         self.sir_every = sir_every_turns
         self._turn = 0
         self._last_sir_turn = -99
@@ -127,12 +160,12 @@ class Naturalizer:
         if continuing:
             if getattr(self, "_dropping", False):
                 return ""
-            return self._finish(spoken_text(sentence))
+            return self._finish(spoken_text(sentence, getattr(self, "female", True)))
         self._dropping = False
         if getattr(self, "_said_this_turn", 0) and _URL_RE.search(sentence):
             return ""  # "You can also see www..." can't be said on a call: drop the sentence
         sentence = _URL_RE.sub("our website", sentence) if _URL_RE.search(sentence) else sentence
-        sentence = spoken_text(sentence)
+        sentence = spoken_text(sentence, getattr(self, "female", True))
         if not sentence.strip():
             return ""
         if getattr(self, "_said_this_turn", 0) and _ROBOTIC_RE.search(sentence):

@@ -421,3 +421,13 @@ def test_english_opening_waits_for_the_telugu_sentence():
         return [q.get_nowait()[:2] for _ in range(q.qsize())]
 
     assert asyncio.run(run()) == [("Hmm,", "te"), ("Sarjapur Road లో plots లేవండి.", "te"), ("Nest Grove is BIAAPA approved.", "te")]
+
+
+def test_hindi_female_verbs_and_wrong_particles():
+    from app.voice.naturalness import fix_grammar
+    assert fix_grammar("मैं आपको details भेज देता हूँ।", "hi") == "मैं आपको details भेज देती हूँ।"
+    assert fix_grammar("ठीक है, मैं समझ गया।", "hi") == "ठीक है, मैं समझ गई।"
+    assert fix_grammar("मैं कॉल करूंगा।", "hi") == "मैं कॉल करूंगी।"
+    assert fix_grammar("लोग आते हैं, वह आता है।", "hi") == "लोग आते हैं, वह आता है।"
+    assert fix_grammar("मैं कॉल करूंगा।", "hi", female=False) == "मैं कॉल करूंगा।"
+    assert fix_grammar("ಸರಿ ಅಂಡಿ, ನಾಳೆ ಬನ್ನಿ.", "kn") == "ಸರಿ, ನಾಳೆ ಬನ್ನಿ."

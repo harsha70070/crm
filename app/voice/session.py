@@ -153,7 +153,8 @@ class CallSession:
         self.tracker.history.append(start_lang)
         self._voice_lang = start_lang  # the language whose voice is speaking (one voice per reply, see _enqueue)
         self.llm = create_llm()
-        self.natural = Naturalizer(caller_name=(self.lead.name if self.lead else "") or "")
+        self.natural = Naturalizer(caller_name=(self.lead.name if self.lead else "") or "",
+                                   female=(self.agent.voice_gender or "female") != "male")
         self._hold_until = 0.0
         self._offer_lang: str | None = None
         self._held_text = ""

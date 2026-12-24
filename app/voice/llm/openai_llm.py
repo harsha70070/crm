@@ -115,7 +115,7 @@ class OpenAICompatibleLLM:
 
     async def stream(self, system: str, messages: list[dict], tools: list[dict],
                      context: dict | None = None) -> AsyncIterator[dict]:
-        body = self._body(messages=to_openai_messages(system, messages), stream=True, temperature=0.6,
+        body = self._body(messages=to_openai_messages(system, messages), stream=True, temperature=0.5,
                           max_tokens=220)
         if tools:
             body["tools"] = to_openai_tools(tools)
