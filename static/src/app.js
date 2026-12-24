@@ -278,19 +278,53 @@
         : "<b>Demo mode.</b> Calls go to simulated customers. To talk to the agent and call real people, add a Sarvam AI key and a phone provider: <a href=\"#setup\">see Go live</a>."}</div><button class="x" aria-label="Hide this message">${icon("x")}</button></div>` : "";
 
   // ------------------------------------------------------------------ shared renderers
+  // Which language a line is really in, from its script (Telugu letters → Telugu even if the call was still marked English).
+  const SCRIPT_RANGES = [["te", 0x0C00, 0x0C7F], ["kn", 0x0C80, 0x0CFF], ["ta", 0x0B80, 0x0BFF], ["hi", 0x0900, 0x097F]];
+  const scriptLang = (text) => {
+    const n = { te: 0, kn: 0, ta: 0, hi: 0 }; let latin = 0;
+    for (const ch of String(text || "")) {
+      const c = ch.codePointAt(0);
+      if ((c >= 65 && c <= 90) || (c >= 97 && c <= 122)) { latin++; continue; }
+      for (const [l, a, b] of SCRIPT_RANGES) if (c >= a && c <= b) { n[l]++; break; }
+    }
+    const [best, cnt] = Object.entries(n).sort((a, b) => b[1] - a[1])[0];
+    return cnt >= 3 && cnt * 2 >= latin * 0.6 ? best : null;
+  };
+  const TRANSLATED = new Map();  // text -> English, so a re-render keeps what was already translated
   function renderTranscript(turns, opts = {}) {
     if (!turns || !turns.length) return '<div class="muted">No conversation recorded.</div>';
     const from = opts.animateFrom ?? Infinity;
-    return `<div class="transcript">${turns.map((t, i) => {
+    return `<div class="transcript chat">${turns.map((t, i) => {
       const anim = i >= from ? " anim" : "";
-      const l = t.lang && LANG[t.lang] ? t.lang : "en";
-      if (t.role === "system") return `<div class="switch ${l}${anim}" lang="${l}">${esc(t.text.replace(/^Language switched to /, "Switched to "))}</div>`;
+      const tagged = t.lang && LANG[t.lang] ? t.lang : "en";
+      if (t.role === "system") return `<div class="switch ${tagged}${anim}" lang="${tagged}">${esc(t.text.replace(/^Language switched to /, "Switched to "))}</div>`;
+      const l = scriptLang(t.text) || tagged;
       const who = t.role === "agent" ? (opts.agentName || "AI agent") : (opts.leadName || "Customer");
       const lat = opts.showLatency && t.latency_ms ? `<span class="lat">replied in ${t.latency_ms} ms${t.brain_ms ? ` (AI brain ${t.brain_ms} ms, voice ${Math.max(0, t.latency_ms - t.brain_ms)} ms)` : ""}</span>` : "";
-      return `<div class="turn ${t.role} ${l} ${t.interrupted ? "interrupted" : ""}${anim}"><div class="who"><b>${esc(who)}</b><span class="native" lang="${l}">${esc(LANG[l].native)}</span>${lat}</div>
-        <div class="txt" lang="${l}">${esc(t.text)}</div></div>`;
+      const nonEnglish = /[\u0900-\u0DFF]/.test(t.text);  // has Hindi/Telugu/Kannada/Tamil letters
+      const done = TRANSLATED.get(t.text);
+      const tr = nonEnglish ? (done
+        ? `<div class="tr-out" lang="en">${esc(done)}</div><button class="tr-btn" type="button" data-tr="hide">Hide translation</button>`
+        : `<button class="tr-btn" type="button" data-tr="${l}">Translate to English</button>`) : "";
+      const side = t.role === "agent" ? "left" : "right";
+      return `<div class="turn ${t.role} ${side} ${l} ${t.interrupted ? "interrupted" : ""}${anim}"><div class="bubble"><div class="who"><b>${esc(who)}</b><span class="native" lang="${l}">${esc(LANG[l].native)}</span></div>
+        <div class="txt" lang="${l}">${esc(t.text)}</div>${tr}</div>${lat ? `<div class="meta">${lat}</div>` : ""}</div>`;
     }).join("")}</div>`;
   }
+  document.addEventListener("click", async (e) => {
+    const b = e.target.closest && e.target.closest(".tr-btn"); if (!b) return;
+    const bubble = b.closest(".bubble"); const txt = bubble.querySelector(".txt").textContent;
+    if (b.dataset.tr === "hide") { TRANSLATED.delete(txt); bubble.querySelector(".tr-out")?.remove(); b.dataset.tr = ""; b.textContent = "Translate to English"; return; }
+    if (bubble.querySelector(".tr-out")) return;
+    b.disabled = true; b.textContent = "Translating…";
+    try {
+      const r = await API.post("/api/translate", { text: txt, lang: b.dataset.tr });
+      TRANSLATED.set(txt, r.text);
+      const out = document.createElement("div"); out.className = "tr-out"; out.lang = "en"; out.textContent = r.text;
+      b.before(out); b.dataset.tr = "hide"; b.textContent = "Hide translation";
+    } catch (err) { b.textContent = "Couldn't translate. Tap to try again"; }
+    b.disabled = false;
+  });
   const FIELD_LABEL = { name: "Name", company: "Company", city: "City", business_type: "Business", need: "Need", budget: "Budget", timeline: "Timeline",
     email: "Email", interest_level: "Interest", notes: "Notes", next_step: "Next step", monthly_budget_inr: "Monthly budget (₹)", decision_maker: "Decision maker",
     product_interest: "Plan interest", objection: "Objection", purpose: "Purpose", configuration: "Looking for", preferred_location: "Area",

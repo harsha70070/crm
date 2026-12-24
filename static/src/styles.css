@@ -805,3 +805,27 @@ code.env { background: var(--surface-2); border: 1px solid var(--line); padding:
 .voice-row .voice-name { flex: 1; min-width: 0; }
 .voice-row .btn { min-height: 40px; flex: none; }
 .voice-row .pill.good { color: var(--good); border-color: var(--good); }
+
+/* Chat-style transcript: the AI agent on the left, the caller on the right (like WhatsApp); the colour shows the language. */
+.transcript.chat { display: flex; flex-direction: column; gap: 10px; }
+.transcript.chat .turn { border-left: 0; padding: 0; max-width: min(82%, 62ch); background: none; margin: 0; display: flex; flex-direction: column; }
+.transcript.chat .turn.left { align-self: flex-start; align-items: flex-start; }
+.transcript.chat .turn.right { align-self: flex-end; align-items: flex-end; }
+.transcript.chat .bubble { padding: 8px 12px 9px; border-radius: 14px; background: color-mix(in oklab, var(--c) 10%, var(--surface));
+  border: 1px solid color-mix(in oklab, var(--c) 30%, transparent); min-width: 0; overflow-wrap: anywhere; }
+.transcript.chat .turn.left .bubble { border-left: 3px solid var(--c); border-top-left-radius: 4px; }
+.transcript.chat .turn.right .bubble { border-right: 3px solid var(--c); border-top-right-radius: 4px; background: color-mix(in oklab, var(--c) 18%, var(--surface)); }
+.transcript.chat .turn.right .who { justify-content: flex-end; }
+.transcript.chat .txt { font-size: 15.5px; line-height: 1.55; }
+.transcript.chat .meta { font-size: 11.5px; color: var(--faint, var(--muted)); margin-top: 3px; padding: 0 4px; font-variant-numeric: tabular-nums; }
+.transcript.chat .meta .lat { margin: 0; }
+.transcript.chat .switch { align-self: stretch; }
+.tr-btn { display: inline-block; margin-top: 5px; padding: 2px 0; background: none; border: 0; color: var(--c); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.tr-btn:hover { text-decoration: underline; } .tr-btn:disabled { opacity: .6; cursor: wait; }
+.tr-out { margin-top: 6px; padding-top: 6px; border-top: 1px dashed color-mix(in oklab, var(--c) 35%, transparent); font-size: 14px; line-height: 1.5; color: var(--muted); }
+@media (max-width: 720px) {
+  .transcript.chat .turn { max-width: 88%; }
+  .transcript.chat .turn.user { margin-left: 0; }
+  .transcript.chat .txt { font-size: 15px; }
+}
+.transcript.chat .turn.right .txt { text-align: left; }

@@ -367,3 +367,15 @@ def test_cartesia_falls_back_to_sarvam(monkeypatch):
     t._fallback.stream = sarvam
     async def run(): return b"".join([p async for p in t.stream("నమస్తే", "te", "")])
     assert asyncio.run(run()) == b"\x01\x00" * 160 and t._off        # Sarvam spoke; Cartesia off for the call
+
+
+def test_language_name_in_any_script_and_repeated():
+    from app.voice.languages import LanguageTracker, detect_language_request as d
+    assert d("Telugu Telugu.") == "te"
+    assert d("కన్నడ") == "kn" and d("కన్నడలో మాట్లాడండి") == "kn" and d("कन्नड़") == "kn"
+    assert d("இங்கிலீஷ்ல பேசுங்க") == "en" and d("तमिल में बोलो") == "ta"
+    assert d("I don't know Kannada") is None and d("Telugu raadu") is None
+    assert d("Tamil Nadu lo flat kavali") is None and d("I live near Telugu Talli flyover") is None
+    t = LanguageTracker(current="te", allowed=["en", "hi", "te", "kn", "ta"], mode="on_request")
+    assert t.update("కన్నడ").switched and t.current == "kn"
+

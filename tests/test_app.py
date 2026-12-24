@@ -408,3 +408,7 @@ def test_pick_a_voice_per_language(client):
     assert pick_speaker("te", voice_for("te", "female", agent["voices"])) == "neha"     # calls now use it
     assert client.post("/api/voices/choose", json={"lang": "te", "speaker": "nobody"}).status_code == 400
     client.post("/api/voices/choose", json={"lang": "te", "speaker": "pooja_te_conversation"})
+
+
+def test_translate_needs_text(client):
+    assert client.post("/api/translate", json={"text": ""}).status_code == 400

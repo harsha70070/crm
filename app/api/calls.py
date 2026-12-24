@@ -232,6 +232,42 @@ def health():
     }
 
 
+_TRANSLATIONS: dict[str, str] = {}
+
+
+@router.post("/translate")
+async def translate(body: dict):
+    """English translation of one transcript line (Telugu, Kannada, Tamil, Hindi or mixed), for the Translate button."""
+    import httpx
+
+    text = str(body.get("text") or "").strip()[:2000]
+    if not text:
+        raise HTTPException(400, "Nothing to translate")
+    if text in _TRANSLATIONS:
+        return {"text": _TRANSLATIONS[text]}
+    if not settings.sarvam_api_key:
+        raise HTTPException(503, "Translation needs the Sarvam AI key")
+    src = {"hi": "hi-IN", "te": "te-IN", "kn": "kn-IN", "ta": "ta-IN"}.get(str(body.get("lang") or ""), "auto")
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            r = await client.post("https://api.sarvam.ai/translate", headers={"api-subscription-key": settings.sarvam_api_key},
+                                  json={"input": text, "source_language_code": src, "target_language_code": "en-IN",
+                                        "model": "mayura:v1", "mode": "modern-colloquial"})
+        if r.status_code >= 400 and src != "auto":  # mixed lines: let Sarvam work out the language
+            async with httpx.AsyncClient(timeout=15) as client:
+                r = await client.post("https://api.sarvam.ai/translate", headers={"api-subscription-key": settings.sarvam_api_key},
+                                      json={"input": text, "source_language_code": "auto", "target_language_code": "en-IN",
+                                            "model": "mayura:v1"})
+        r.raise_for_status()
+        out = (r.json().get("translated_text") or "").strip()
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, "Couldn't translate right now. Try again in a moment.") from e
+    if len(_TRANSLATIONS) > 2000:
+        _TRANSLATIONS.clear()
+    _TRANSLATIONS[text] = out
+    return {"text": out}
+
+
 @router.get("/voices")
 async def voices_list():
     """Voices you can pick per language, with the one each agent uses now."""
@@ -302,8 +338,19 @@ def voices_status() -> dict:
 
     if cartesia_enabled():
         return {"provider": "Cartesia Sonic (native voices), Sarvam as backup"}
-    return {"provider": "Sarvam Bulbul (native voice per language)",
-            "speakers": {l: pick_speaker(l, "") for l in ("en", "hi", "te", "kn", "ta")}}
+    out = {"provider": "Sarvam Bulbul (native voice per language)",
+           "speakers": {l: pick_speaker(l, "") for l in ("en", "hi", "te", "kn", "ta")}}
+    try:  # what the agent actually uses (chosen on Go live → Priya's voice) and the language calls open in
+        from app.db import db_session
+        with db_session() as db:
+            agent = db.scalars(select(Agent).order_by(Agent.id)).first()
+            if agent:
+                chosen = {k: v for k, v in (agent.voices or {}).items() if isinstance(v, str) and v}
+                out["in_use"] = {l: chosen.get(l) or out["speakers"][l] for l in out["speakers"]}
+                out["opens_in"] = agent.default_language
+    except Exception:  # noqa: BLE001
+        pass
+    return out
 
 
 @router.post("/alerts/test")

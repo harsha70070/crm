@@ -93,9 +93,23 @@ _REQUEST_PATTERNS: dict[str, list[str]] = {
     "en": [r"(switch|change)\s+(it\s+)?(to\s+)?english", r"speak\s+(in\s+)?english", r"in\s+english", r"english\s*(lo|me|mein|alli|dalli)\b", r"english\s+please",
            r"इंग्लिश\s*में", r"ఇంగ్లీష్\s*లో", r"ಇಂಗ್ಲಿಷ್\s*ನಲ್ಲಿ"],
 }
-for _lang, _names in {"te": r"telugu|తెలుగు", "kn": r"kannada|ಕನ್ನಡ", "ta": r"tamil|தமிழ்", "hi": r"hindi|हिंदी|हिन्दी", "en": r"english|ఇంగ్లీష్|ಇಂಗ್ಲಿಷ್|इंग्लिश"}.items():
-    # The whole reply is just the language's name, e.g. "Hindi." or "Telugu please" after "which language?"
-    _REQUEST_PATTERNS[_lang].append(r"^\W*(" + _names + r")(\s+(please|plz|lo|me|mein|alli|ji|andi))?\W*$")
+# Every language's name as it comes back from speech-to-text in any of our scripts: in a Telugu call
+# "Kannada" is usually transcribed as "కన్నడ", in a Hindi call as "कन्नड़".
+LANG_NAMES: dict[str, str] = {
+    "te": r"telugu|telgu|తెలుగు|ತೆಲುಗು|तेलुगु|तेलगू|தெலுங்கு",
+    "kn": r"kannada|kannad|kanada|ಕನ್ನಡ|కన్నడ|कन्नड़|कन्नड|கன்னட",
+    "ta": r"tamil|thamizh|tamizh|தமிழ்|தமிழ|తమిళ|ತಮಿಳು|ತಮಿಳ|तमिल",
+    "hi": r"hindi|हिंदी|हिन्दी|హిందీ|హింది|ಹಿಂದಿ|ஹிந்தி|இந்தி",
+    "en": r"english|inglish|ఇంగ్లీష్|ఇంగ్లిష్|ಇಂಗ್ಲಿಷ್|ಇಂಗ್ಲೀಷ್|इंग्लिश|अंग्रेज़ी|अंग्रेजी|இங்கிலீஷ்|ஆங்கில",
+}
+# "in X" endings: Telugu lo/లో/లోనే, Kannada alli/ದಲ್ಲಿ, Tamil la/ல/ில், Hindi me/में, plus "please".
+_IN_SUFFIX = (r"(\s*(lo|lone|loney|alli|dalli|nalli|li|la|le|il|me|mein|main|ji|andi|please|plz|"
+              r"లో|లోనే|ంలో|ం|లొ|ದಲ್ಲಿ|ನಲ್ಲಿ|ಲ್ಲಿ|ದಲ್ಲೇ|ல|லே|ில்|யில்|में|मे|मै))")
+for _lang, _names in LANG_NAMES.items():
+    # The whole reply is just the language's name, maybe said twice: "Hindi.", "Telugu Telugu", "Kannada please".
+    _REQUEST_PATTERNS[_lang].append(r"^\W*((" + _names + r")\w*" + _IN_SUFFIX + r"?[\W]*){1,3}$")
+    # Name + "in" ending anywhere: "కన్నడలో మాట్లాడండి", "kannada lo cheppandi", "तमिल में बोलो".
+    _REQUEST_PATTERNS[_lang].append(r"(" + _names + r")\s*(lo|lone|alli|dalli|nalli|me|mein|లో|లోనే|ంలో|ದಲ್ಲಿ|ನಲ್ಲಿ|ல|ில்|में)(?!\w)")
 _REQUEST_RE = {lang: re.compile("|".join(p), re.IGNORECASE) for lang, p in _REQUEST_PATTERNS.items()}
 
 OPT_OUT_PATTERNS = re.compile(
@@ -175,8 +189,16 @@ def looks_english(text: str) -> bool:
     return bool(words) and sum(w in _ENGLISH_WORDS for w in words) / len(words) >= 0.5
 
 
+_NOT_LANG_RE = re.compile(
+    r"\b(don'?t|do not|can'?t|cannot|not|no)\s+(know|speak|understand|want)\b|\b(raadu|radu|ravu|raadhu|baralla|baradu|"
+    r"bartilla|nahi\s+aati|nahin\s+aati|theriyathu|teriyadu|venda|vaddu|beda)\b|రాదు|తెలియదు|వద్దు|ಬರಲ್ಲ|ಬರೋದಿಲ್ಲ|ಬೇಡ|"
+    r"नहीं\s+आती|नहीं\s+चाहिए|தெரியாது|வேண்டாம்", re.IGNORECASE)
+
+
 def detect_language_request(text: str) -> str | None:
     """The language the caller asks for. If several are named ("not Hindi, in Telugu please"), the last one wins."""
+    if _NOT_LANG_RE.search(text):
+        return None  # "I don't know Kannada", "Telugu raadu"
     best, best_pos = None, -1
     for lang, rx in _REQUEST_RE.items():
         for m in rx.finditer(text):
