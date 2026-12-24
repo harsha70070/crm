@@ -86,8 +86,60 @@ _WRONG_PARTICLE = {
 }
 
 
+# ---- how numbers are said ---------------------------------------------------------------------------------------
+_EN_DIGIT = {"1": "one", "2": "two", "3": "three", "4": "four", "5": "five", "6": "six"}
+_OR_WORDS = r"(?:or|లేదా|లేక|ಅಥವಾ|ಇಲ್ಲಾ|அல்லது|या|/|,)"
+# "1.45 crore" must be said as people say it: "1 crore 45 lakhs" (in the caller's language), never "one point four five".
+_CRORE = {"en": ("1 crore", "crore", "lakh", "lakh"), "te": ("ఒక కోటి", "కోట్లు", "లక్షలు", "లక్ష"),
+          "kn": ("ಒಂದು ಕೋಟಿ", "ಕೋಟಿ", "ಲಕ್ಷ", "ಲಕ್ಷ"), "ta": ("ஒரு கோடி", "கோடி", "லட்சம்", "லட்சம்"),
+          "hi": ("एक करोड़", "करोड़", "लाख", "लाख")}
+_LAKH = {"en": ("lakh", "lakh", "thousand"), "te": ("లక్ష", "లక్షలు", "వేలు"), "kn": ("ಲಕ್ಷ", "ಲಕ್ಷ", "ಸಾವಿರ"),
+         "ta": ("லட்சம்", "லட்சம்", "ஆயிரம்"), "hi": ("लाख", "लाख", "हज़ार")}
+_RUPEE = r"(₹\s*|Rs\.?\s*|INR\s*)?"
+_CRORE_RE = re.compile(_RUPEE + r"(\d+)(?:\.(\d{1,2}))?\s*(?:crores?|cr\b|కోట్లు|కోటి|కోట్ల|ಕೋಟಿ|கோடி|करोड़|करोड)", re.I)
+_LAKH_RE = re.compile(_RUPEE + r"(\d+)(?:\.(\d{1,2}))?\s*(?:lakhs?|lacs?|లక్షలు|లక్షల|లక్ష|ಲಕ್ಷ|லட்சம்|லட்சங்கள்|लाख)", re.I)
+
+
+def _say_crore(m: re.Match, lang: str) -> str:
+    one, many, lakhs, lakh = _CRORE.get(lang, _CRORE["en"])
+    whole, frac = int(m.group(2)), m.group(3)
+    head = (m.group(1) or "" if lang == "en" else "") + (one if whole == 1 else f"{whole} {many}")
+    if not frac or int(frac) == 0:
+        return head
+    l = int(frac.ljust(2, "0"))
+    return f"{head} {l} {lakh if l == 1 else lakhs}"
+
+
+def _say_lakh(m: re.Match, lang: str) -> str:
+    one, many, thousand = _LAKH.get(lang, _LAKH["en"])
+    whole, frac = int(m.group(2)), m.group(3)
+    head = (m.group(1) or "" if lang == "en" else "") + f"{whole} {one if whole == 1 else many}"
+    if not frac or int(frac) == 0:
+        return head
+    return f"{head} {int(frac.ljust(2, '0'))} {thousand}"
+
+
+def say_numbers(s: str, lang: str) -> str:
+    s = _CRORE_RE.sub(lambda m: _say_crore(m, lang), s)
+    s = _LAKH_RE.sub(lambda m: _say_lakh(m, lang), s)
+    if lang == "te":  # "95 లక్షల నుండి", "2 కోట్ల వరకు": the joining form before నుండి / వరకు / కి / లో
+        s = re.sub(r"(లక్ష|కోట్)లు(\s+)(?=నుండి|నుంచి|వరకు|కి|లో|దాకా)", r"\1ల\2", s)
+    if lang != "en":
+        # "2 BHK" is said in English in every language ("two BHK"), not "రెండు బీహెచ్‌కే".
+        s = re.sub(r"\b([1-6])(?=\s*(?:" + _OR_WORDS + r"\s*[1-6]\s*)*BHK)", lambda m: _EN_DIGIT[m.group(1)], s, flags=re.I)
+    return s
+
+
+# "Sarjapur Road ఆ, Whitefield ఆ?": the question/choice ending written as a separate word after an English word gets
+# read as a lone "aa". Joined to the word it is said as one: "Sarjapur Roadఆ" -> "Sarjapur Road-aa".
+_LONE_PARTICLE = re.compile(r"(?<=[A-Za-z0-9])\s+(ఆ|నా|ఏ|ఓ|ಆ|ನಾ|ಏ|ಓ|ஆ|ஏ|ஓ|வா)(?=\s*[,?.!]|\s+(?:లేదా|లేక|ಅಥವಾ|ಇಲ್ಲಾ|அல்லது)|$)")
+
+
 def fix_grammar(s: str, lang: str, female: bool = True) -> str:
     """Safe, rule-based corrections for slips the language model makes in Indian languages."""
+    s = say_numbers(s, lang)
+    if lang in ("te", "kn", "ta"):
+        s = _LONE_PARTICLE.sub(r"\1", s)
     if lang == "hi" and female:
         for rx, rep in _HI_FEMININE:
             s = rx.sub(rep, s)

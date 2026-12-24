@@ -445,3 +445,13 @@ def test_maa_daggara_and_telugu_in_hindi_letters():
     assert fix_wrong_script("मा दग्गर प्लॉट्स उन्नाई", "en") == "మా దగ్గర ప్లాట్స్ ఉన్నాయి"
     assert fix_wrong_script("नन्गे बेंगलूरल्लि फ्लॅट बेकु", "en").endswith("ಬೇಕು")
     assert fix_wrong_script("नमस्ते", "en") == "नमस्ते"
+
+
+def test_prices_bhk_and_lone_particles_are_said_naturally():
+    from app.voice.naturalness import fix_grammar
+    assert fix_grammar("3 BHK 1.45 crore నుండి మొదలవుతుంది.", "te") == "three BHK ఒక కోటి 45 లక్షల నుండి మొదలవుతుంది."
+    assert fix_grammar("3 BHK starts at Rs 1.45 Cr.", "en") == "3 BHK starts at Rs 1 crore 45 lakh."
+    assert fix_grammar("2 BHK 62.5 ಲಕ್ಷ", "kn") == "two BHK 62 ಲಕ್ಷ 50 ಸಾವಿರ"
+    assert fix_grammar("2 లేదా 3 BHK కావాలా?", "te") == "two లేదా three BHK కావాలా?"
+    assert fix_grammar("Sarjapur Road ఆ, Whitefield ఆ?", "te") == "Sarjapur Roadఆ, Whitefieldఆ?"
+    assert fix_grammar("ఆ project బాగుంది.", "te") == "ఆ project బాగుంది."  # "that project": untouched
