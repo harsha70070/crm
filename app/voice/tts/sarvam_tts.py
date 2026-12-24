@@ -4,9 +4,10 @@ One sentence per request (REST). The call session already speaks sentence by sen
 sentence is synthesised while the current one plays. Audio is requested at the call's own sample rate
 (8 kHz for phone lines, 16 kHz for the browser), so no resampling is needed in the normal case.
 
-Settings: SARVAM_TTS_MODEL (default bulbul:v3), SARVAM_TTS_SPEAKER (default priya; one speaker keeps the
-same voice when the caller switches language), SARVAM_TTS_PACE. Voice names on the agent that look like
-Sarvam speakers (no "Neural" suffix) override the default speaker per language.
+Voices: by default each language gets a native speaker (NATIVE_VOICES below, e.g. pooja_te_conversation for
+Telugu). SARVAM_VOICE_STYLE=single goes back to one speaker (SARVAM_TTS_SPEAKER, default priya) for every
+language; SARVAM_VOICES='{"te": "..."}' picks your own per language. Voice names on the agent that look like
+Sarvam speakers (no "Neural" suffix) override everything. SARVAM_TTS_PACE sets the speed.
 Docs: https://docs.sarvam.ai/api-reference/text-to-speech/convert
 """
 from __future__ import annotations
@@ -27,17 +28,58 @@ log = logging.getLogger("nestweb.tts.sarvam")
 REST_RATES = (8000, 16000, 22050, 24000, 32000, 44100, 48000)
 
 
-def build_request(text: str, lang: str, voice: str, sample_rate: int) -> dict:
-    speaker = voice if voice and "neural" not in voice.lower() and "-" not in voice else settings.sarvam_tts_speaker
+# Native voices: a speaker recorded for each language sounds like a local, not a Hindi voice reading Telugu.
+# bulbul:v4-flash personas are named <name>_<language>_<style>; where Sarvam has no conversational persona for a
+# language yet, we use its best-rated bulbul:v3 speaker for that language (Sarvam's CER ranking).
+NATIVE_VOICES = {
+    "female": {"te": "pooja_te_conversation", "hi": "aparna_hi_customer", "en": "simran_en_sales",
+               "kn": "ishita", "ta": "ishita"},
+    "male": {"te": "tarun_te_narration", "hi": "shubh_hi_customer", "en": "sunny_en_social",
+             "kn": "shubh", "ta": "gokul_ta_narration"},
+}
+_BAD_SPEAKERS: set[str] = set()  # personas Sarvam refused (e.g. renamed): fall back to the default speaker
+
+
+def model_for(speaker: str) -> str:
+    return "bulbul:v4-flash" if "_" in speaker else ("bulbul:v3" if settings.sarvam_tts_model.startswith("bulbul:v4") else settings.sarvam_tts_model)
+
+
+def pick_speaker(lang: str, voice: str) -> str:
+    """Agent override (a Sarvam speaker name) > native voice for the language > SARVAM_TTS_SPEAKER."""
+    import json
+    import os
+
+    if voice and "neural" not in voice.lower() and "-" not in voice:
+        return voice
+    style = os.getenv("SARVAM_VOICE_STYLE", "native").strip().lower()
+    if style == "single":
+        return settings.sarvam_tts_speaker
+    try:
+        custom = json.loads(os.getenv("SARVAM_VOICES", "") or "{}")
+    except ValueError:
+        custom = {}
+    if custom.get(lang):
+        return custom[lang]
+    info = LANGUAGES.get(lang) or LANGUAGES["en"]
+    gender = "male" if voice and voice == info["voices"].get("male") else "female"
+    speaker = NATIVE_VOICES[gender].get(lang) or settings.sarvam_tts_speaker
+    return settings.sarvam_tts_speaker if speaker in _BAD_SPEAKERS else speaker
+
+
+def build_request(text: str, lang: str, voice: str, sample_rate: int, speaker: str | None = None) -> dict:
+    speaker = speaker or pick_speaker(lang, voice)
     rate = sample_rate if sample_rate in REST_RATES else 16000
-    return {
+    body = {
         "text": text[:2500],
         "language_code": LANGUAGES.get(lang, LANGUAGES["en"])["azure_locale"],
-        "model": settings.sarvam_tts_model,
+        "model": model_for(speaker),
         "speaker": speaker,
         "speech_sample_rate": rate,
         "pace": settings.sarvam_tts_pace,
     }
+    if body["model"].startswith("bulbul:v4"):
+        body["enable_preprocessing"] = True  # numbers, dates and ₹ amounts read the way people say them
+    return body
 
 
 def wav_to_pcm16(wav_bytes: bytes) -> tuple[bytes, int]:
@@ -63,7 +105,14 @@ class SarvamTTS:
     async def stream(self, text: str, lang: str, voice: str, rate: str = "+0%") -> AsyncIterator[bytes]:
         self._cancelled = False
         body = build_request(text, lang, voice, self.sample_rate)
-        r = await self._client.post(self.url, json=body, headers={"api-subscription-key": settings.sarvam_api_key})
+        headers = {"api-subscription-key": settings.sarvam_api_key}
+        r = await self._client.post(self.url, json=body, headers=headers)
+        if r.status_code == 400 and body["speaker"] != settings.sarvam_tts_speaker:
+            # The native persona was refused (renamed or not available on this account): use the default voice.
+            log.warning("Sarvam refused speaker %s (%s); using %s", body["speaker"], r.text[:160], settings.sarvam_tts_speaker)
+            _BAD_SPEAKERS.add(body["speaker"])
+            body = build_request(text, lang, voice, self.sample_rate, speaker=settings.sarvam_tts_speaker)
+            r = await self._client.post(self.url, json=body, headers=headers)
         if r.status_code >= 400:
             raise RuntimeError(f"Sarvam TTS error {r.status_code}: {r.text[:300]}")
         audios = r.json().get("audios") or []
@@ -82,3 +131,35 @@ class SarvamTTS:
     async def close(self) -> None:
         self._cancelled = True
         await self._client.aclose()
+
+
+SAMPLE_LINES = {
+    "en": "Hi, Priya here from Nest Homes. Is now a good time to talk?",
+    "hi": "नमस्ते, मैं Nest Homes से Priya बात कर रही हूँ। अभी दो मिनट बात हो सकती है?",
+    "te": "నమస్తే, నేను Nest Homes నుండి Priya మాట్లాడుతున్నాను. ఇప్పుడు రెండు నిమిషాలు మాట్లాడొచ్చా?",
+    "kn": "ನಮಸ್ಕಾರ, ನಾನು Nest Homes ಕಡೆಯಿಂದ Priya ಮಾತಾಡ್ತಿದ್ದೀನಿ. ಈಗ ಎರಡು ನಿಮಿಷ ಮಾತಾಡಬಹುದಾ?",
+    "ta": "வணக்கம், நான் Nest Homes-ல இருந்து Priya பேசுறேன். இப்போ ஒரு ரெண்டு நிமிஷம் பேசலாமா?",
+}
+
+
+async def check_native_voices() -> dict:
+    """At startup: one short word per language with its native voice. Refused voices are swapped for the
+    default speaker before any caller hears them. Costs a few characters."""
+    if not settings.sarvam_api_key:
+        return {}
+    out = {}
+    async with httpx.AsyncClient(timeout=15) as c:
+        for lang, word in (("te", "నమస్తే"), ("hi", "नमस्ते"), ("en", "Hello"), ("kn", "ನಮಸ್ಕಾರ"), ("ta", "வணக்கம்")):
+            for gender_voice in ("", (LANGUAGES[lang]["voices"]["male"])):
+                body = build_request(word, lang, gender_voice, 16000)
+                try:
+                    r = await c.post(settings.sarvam_base_url.rstrip("/") + "/text-to-speech", json=body,
+                                     headers={"api-subscription-key": settings.sarvam_api_key})
+                    ok = r.status_code < 400
+                    if r.status_code == 400 and body["speaker"] != settings.sarvam_tts_speaker:
+                        _BAD_SPEAKERS.add(body["speaker"])
+                    out[body["speaker"]] = "ok" if ok else f"refused {r.status_code}: {r.text[:120]}"
+                except Exception as e:
+                    out[body["speaker"]] = f"error {e}"
+                log.info("voice check %s %s (%s): %s", lang, body["speaker"], body["model"], out[body["speaker"]])
+    return out

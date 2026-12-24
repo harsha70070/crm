@@ -50,7 +50,7 @@ def test_stt_url_and_language_filter(monkeypatch):
 def test_tts_request_and_wav():
     from app.voice.tts.sarvam_tts import build_request, wav_to_pcm16
     body = build_request("ನಮಸ್ಕಾರ", "kn", "kn-IN-SapnaNeural", 8000)
-    assert body["language_code"] == "kn-IN" and body["speech_sample_rate"] == 8000 and body["speaker"] == "priya"
+    assert body["language_code"] == "kn-IN" and body["speech_sample_rate"] == 8000 and body["speaker"] == "ishita"  # native Kannada pick
     assert build_request("hi", "en", "anushka", 16000)["speaker"] == "anushka"
     buf = io.BytesIO()
     with wave.open(buf, "wb") as w:

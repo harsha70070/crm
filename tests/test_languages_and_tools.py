@@ -307,3 +307,63 @@ def test_voice_isolation_off_without_license_and_safe_without_model(monkeypatch)
     assert not iso.active
     iso.push(b"\x01\x00" * 320)
     assert got == [b"\x01\x00" * 320]                            # no model yet: audio passes straight through
+
+
+def test_native_voice_per_language(monkeypatch):
+    from app.voice.tts import sarvam_tts as st
+    monkeypatch.delenv("SARVAM_VOICE_STYLE", raising=False); monkeypatch.delenv("SARVAM_VOICES", raising=False)
+    st._BAD_SPEAKERS.clear()
+    r = st.build_request("నమస్తే", "te", "", 16000)
+    assert r["speaker"] == "pooja_te_conversation" and r["model"] == "bulbul:v4-flash" and r["enable_preprocessing"]
+    assert st.build_request("ನಮಸ್ಕಾರ", "kn", "", 16000)["model"] == "bulbul:v3"
+    monkeypatch.setenv("SARVAM_VOICES", '{"te": "kavitha_te_narration"}')
+    assert st.build_request("x", "te", "", 16000)["speaker"] == "kavitha_te_narration"
+    monkeypatch.setenv("SARVAM_VOICE_STYLE", "single")
+    assert st.build_request("x", "te", "", 16000)["speaker"] == "priya"
+
+
+def test_refused_native_voice_falls_back(monkeypatch):
+    import asyncio
+    from app.voice.tts import sarvam_tts as st
+    monkeypatch.delenv("SARVAM_VOICE_STYLE", raising=False); monkeypatch.delenv("SARVAM_VOICES", raising=False)
+    st._BAD_SPEAKERS.clear()
+    import base64, io, wave
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes(b"\x00\x01" * 1600)
+    wav = base64.b64encode(buf.getvalue()).decode()
+    seen = []
+
+    class R:
+        def __init__(self, code, body): self.status_code, self._b, self.text = code, body, str(body)
+        def json(self): return self._b
+
+    async def post(url, json=None, headers=None):
+        seen.append(json["speaker"])
+        return R(400, {"error": "invalid speaker"}) if json["speaker"] == "pooja_te_conversation" else R(200, {"audios": [wav]})
+
+    t = st.SarvamTTS(16000); t._client.post = post
+    async def run(): return b"".join([p async for p in t.stream("నమస్తే", "te", "")])
+    assert asyncio.run(run()) and seen == ["pooja_te_conversation", "priya"]
+    assert st.pick_speaker("te", "") == "priya"                      # remembered for the rest of the run
+    st._BAD_SPEAKERS.clear()
+
+
+def test_cartesia_falls_back_to_sarvam(monkeypatch):
+    import asyncio
+    from app.voice.tts import cartesia_tts as ct
+    monkeypatch.setenv("CARTESIA_API_KEY", "sk_car_test")
+    monkeypatch.setenv("CARTESIA_VOICES", '{"te": "voice-te"}')
+    t = ct.CartesiaTTS(16000)
+
+    class R:
+        status_code = 402; content = b""
+        def raise_for_status(self): raise RuntimeError("402 out of credit")
+
+    async def post(*a, **k): return R()
+    t._client.post = post
+    async def sarvam(text, lang, voice, rate="+0%"):
+        yield b"\x01\x00" * 160
+    t._fallback.stream = sarvam
+    async def run(): return b"".join([p async for p in t.stream("నమస్తే", "te", "")])
+    assert asyncio.run(run()) == b"\x01\x00" * 160 and t._off        # Sarvam spoke; Cartesia off for the call

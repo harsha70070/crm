@@ -56,6 +56,10 @@ async def lifespan(app: FastAPI):
     from app.voice.isolation import start_background_load
 
     start_background_load()  # voice isolation model downloads in the background (if licensed)
+    if settings.sarvam_api_key:
+        from app.voice.tts.sarvam_tts import check_native_voices
+
+        asyncio.create_task(check_native_voices())  # swaps out any native voice Sarvam refuses
     if ensure_starter_agents():
         log.info("Created the starter real estate agent")
     if not (settings.admin_token or settings.admin_password) and not settings.public_base_url.startswith("http://localhost"):

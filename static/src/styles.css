@@ -795,3 +795,6 @@ code.env { background: var(--surface-2); border: 1px solid var(--line); padding:
 .login-err { color: var(--bad); min-height: 1.3em; margin: 0 0 10px; font-size: .9rem; }
 .login-go { width: 100%; min-height: 48px; justify-content: center; font-size: 1rem; }
 .login-note { margin: 14px 0 0; text-align: center; }
+
+.voice-samples { display: flex; flex-wrap: wrap; gap: 8px; }
+.voice-samples .btn { min-height: 44px; }

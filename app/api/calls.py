@@ -228,7 +228,46 @@ def health():
         "timezone": settings.timezone,
         "alerts": __import__("app.alerts", fromlist=["channels"]).channels(),
         "voice_isolation": __import__("app.voice.isolation", fromlist=["status"]).status(),
+        "voices": voices_status() if settings.voice_ready else None,
     }
+
+
+@router.get("/voices/preview")
+async def voice_preview(lang: str = "en", gender: str = "female"):
+    """A short sample of the agent's voice in one language (WAV), to compare voices before calling."""
+    import io
+    import wave
+
+    from fastapi.responses import Response
+
+    from app.voice.languages import LANGUAGES
+    from app.voice.tts.base import create_tts
+    from app.voice.tts.sarvam_tts import SAMPLE_LINES
+
+    if lang not in LANGUAGES:
+        raise HTTPException(404, "Unknown language")
+    if not settings.voice_ready:
+        raise HTTPException(400, "Add a Sarvam AI key first.")
+    tts = create_tts(24000)
+    voice = LANGUAGES[lang]["voices"]["male" if gender == "male" else "female"]
+    try:
+        pcm = b"".join([p async for p in tts.stream(SAMPLE_LINES[lang], lang, voice)])
+    finally:
+        await tts.close()
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(24000); w.writeframes(pcm)
+    return Response(buf.getvalue(), media_type="audio/wav", headers={"Cache-Control": "no-store"})
+
+
+def voices_status() -> dict:
+    from app.voice.tts.cartesia_tts import cartesia_enabled
+    from app.voice.tts.sarvam_tts import pick_speaker
+
+    if cartesia_enabled():
+        return {"provider": "Cartesia Sonic (native voices), Sarvam as backup"}
+    return {"provider": "Sarvam Bulbul (native voice per language)",
+            "speakers": {l: pick_speaker(l, "") for l in ("en", "hi", "te", "kn", "ta")}}
 
 
 @router.post("/alerts/test")

@@ -1337,6 +1337,10 @@
         ${[["Listening (speech to text)", p.stt], ["Speaking (text to speech)", p.tts], ["AI brain", p.llm], ["Phone line", p.telephony]].map(([k, v]) =>
           `<div style="display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)"><span>${k}</span><span class="small" style="color:${ok(v) ? "var(--good)" : "var(--warn)"};text-align:right">${esc(v)}</span></div>`).join("")}
         ${browser ? "" : `<button class="btn mt" id="diag">${icon("plug")}Check connections</button><div id="diag-out" class="small" aria-live="polite"></div>`}</div></section>
+      ${browser || !h.voices ? "" : `<section class="panel"><div class="panel-head"><h2>Priya's voice</h2></div><div class="panel-body small">
+        <p style="margin-top:0">${esc(h.voices.provider)}. Tap a language to hear her.</p>
+        <div class="voice-samples">${["en", "hi", "te", "kn", "ta"].map((l) => `<button class="btn" data-voice="${l}">${icon("volume")}${esc(LANG[l].native)}</button>`).join("")}</div>
+        <p class="muted" style="margin:10px 0 0">Want an even more natural voice? Add a Cartesia key as the Secret <code class="env">CARTESIA_API_KEY</code> (cartesia.ai, from $5/month): native Telugu, Kannada and Tamil speakers, the kind Outpero's Premium voice uses.</p></div></section>`}
       ${browser ? "" : (() => { const vi = h.voice_isolation || {}; return `<section class="panel"><div class="panel-head"><h2>Hear only the caller</h2></div><div class="panel-body small">
         <p style="margin-top:0">${vi.on ? `<b style="color:var(--good)">Voice isolation on</b> (${esc(vi.provider)}). TV, people nearby and street noise are removed before Priya listens.`
           : `<b style="color:var(--warn)">Basic filtering.</b> Priya ignores voices much quieter than the caller and sneeze/cough sounds. For TV and people talking right next to the caller, turn on voice isolation (the same kind of model LiveKit, Vapi and Retell use).`}</p>
@@ -1368,6 +1372,14 @@
       ${browser ? `<section class="panel"><div class="panel-body"><button class="btn danger" id="reset">Reset demo data</button><div class="small muted mt">Restores the sample leads and calls in this browser.</div></div></section>` : ""}</div></div>`;
     $$("#appearance .theme-toggle button").forEach((b) => (b.onclick = () => setTheme({ mode: b.dataset.mode })));
     if ($("#diag")) $("#diag").onclick = () => runDiagnostics($("#diag"), $("#diag-out"));
+    $$("[data-voice]").forEach((b) => b.onclick = async () => {
+      const lang = b.dataset.voice; b.disabled = true; const label = b.innerHTML; b.textContent = "Loading…";
+      try {
+        const r = await fetch("/api/voices/preview?lang=" + lang, { headers: API.token ? { Authorization: "Bearer " + API.token } : {} });
+        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || "Couldn't load the voice");
+        const a = new Audio(URL.createObjectURL(await r.blob())); await a.play();
+      } catch (e) { toast(e.message, true); } finally { b.disabled = false; b.innerHTML = label; }
+    });
     if ($("#alert-test")) $("#alert-test").onclick = async () => {
       const b = $("#alert-test"); b.disabled = true;
       try { const r = await API.post("/api/alerts/test"); $("#alert-out").textContent = r.ok ? "Sent. Check your phone." : r.message; }

@@ -21,6 +21,12 @@ def create_tts(sample_rate: int):
     from app.config import settings
 
     provider = settings.resolved_tts_provider
+    from app.voice.tts.cartesia_tts import cartesia_enabled
+
+    if cartesia_enabled() and provider in ("sarvam", "cartesia"):
+        from app.voice.tts.cartesia_tts import CartesiaTTS
+
+        return CartesiaTTS(sample_rate)  # premium native voices; Sarvam fills any gaps
     if provider == "azure":
         from app.voice.tts.azure_tts import AzureTTS
 
