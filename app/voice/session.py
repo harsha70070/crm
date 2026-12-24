@@ -29,7 +29,7 @@ from app.db import db_session
 from app.events import bus
 from app.models import Agent, Call, Lead, utcnow
 from app.voice.languages import (LANGUAGES, OPT_OUT_PATTERNS, VOICEMAIL_PATTERNS, LanguageTracker, asks_language_change,
-                                 classify_short, detect_language_request, detect_script_language, is_exclamation, is_line_check, is_noise_word, voice_for)
+                                 classify_short, detect_language_request, detect_script_language, looks_english, is_exclamation, is_line_check, is_noise_word, voice_for)
 from app.voice.llm.base import create_llm
 from app.voice.phrases import default_opening, phrase
 from app.voice.naturalness import Naturalizer
@@ -70,6 +70,13 @@ class TurnTiming:
 
 
 _TTS_CACHE: "OrderedDict[tuple, bytes]" = OrderedDict()
+
+
+_RELEASED = object()  # marker: this reply's voice is decided, stop holding sentences back
+
+
+def held_released(held: list) -> bool:
+    return bool(held) and held[-1] is _RELEASED
 
 
 def speech_chunks(text: str) -> list[str]:
@@ -144,6 +151,7 @@ class CallSession:
         self.tracker = LanguageTracker(current=start_lang, allowed=list(self.agent.languages or ["en"]),
                                        mode="auto" if settings.language_switch == "auto" else "on_request")
         self.tracker.history.append(start_lang)
+        self._voice_lang = start_lang  # the language whose voice is speaking (one voice per reply, see _enqueue)
         self.llm = create_llm()
         self.natural = Naturalizer(caller_name=(self.lead.name if self.lead else "") or "")
         self._hold_until = 0.0
@@ -380,6 +388,7 @@ class CallSession:
                                 "t": round(time.monotonic() - self._started_at, 2)})
         await self._emit({"type": "transcript", "role": "user", "text": text, "lang": utter_lang})
         if decision.switched:
+            self._voice_lang = decision.lang
             self.transcript.append({"role": "system", "text": f"Language switched to {LANGUAGES[decision.lang]['name']} "
                                                               f"({decision.reason})", "lang": decision.lang,
                                     "t": round(time.monotonic() - self._started_at, 2)})
@@ -580,6 +589,9 @@ class CallSession:
                 buf = ""
                 round_text = ""
                 spoken: list[str] = []  # sentences as actually said (after the sir/madam clean-up)
+                # The caller spoke Telugu/Kannada/... (letters or romanised) but the call is still marked English: a
+                # reply's English-only opening ("Hmm, okay,") waits for its first Telugu sentence so both share one voice.
+                held: list[str] | None = [] if self._may_reply_in_other_script() else None
                 tool_calls: list[dict] = []
                 async for ev in self.llm.stream(system, self.messages, tools_for(self.agent), self.llm_context):
                     if ev["type"] == "text":
@@ -594,16 +606,28 @@ class CallSession:
                             s = self.natural.clean(s)
                             if s:
                                 spoken.append(s)
-                                await self._enqueue(s)
+                                await self._enqueue_reply(s, held)
                     elif ev["type"] == "tool_call":
                         tool_calls.append(ev)
                 if buf.strip():
                     s = self.natural.clean(buf.strip())
                     if s:
                         spoken.append(s)
+                        await self._enqueue_reply(s, held)
+                if held is not None:  # the reply was English after all
+                    for s in [h for h in held if isinstance(h, str)]:
                         await self._enqueue(s)
+                    held.clear()
                 if spoken:
                     round_text = " ".join(spoken)
+                    said_in = detect_script_language(round_text)
+                    if said_in and said_in != self.lang and said_in in (self.tracker.allowed or []) and self._offer_lang is None:
+                        # Priya answered in Telugu (e.g. the caller spoke romanised Telugu): the call is now in Telugu,
+                        # so the next reply, fillers and the transcript label follow it.
+                        self.tracker.current = said_in
+                        if said_in not in self.tracker.history:
+                            self.tracker.history.append(said_in)
+                        self._current_agent_turn["lang"] = said_in
                 if round_text.strip():
                     turn_text_parts.append(round_text.strip())
                     self._current_agent_turn["text"] = " ".join(turn_text_parts)
@@ -625,7 +649,7 @@ class CallSession:
                     # Ask the language question ourselves, in that language, so it is always asked and asked once.
                     ask = phrase("offer_switch", self._offer_lang)
                     self._offer_lang = None
-                    await self._enqueue(ask)
+                    await self._enqueue(ask, sticky=False)
                     turn_text_parts.append(ask)
                     self._current_agent_turn["text"] = " ".join(turn_text_parts)
                     await self._emit({"type": "transcript", "role": "agent", "text": ask, "lang": self.lang})
@@ -670,7 +694,8 @@ class CallSession:
 
     async def _filler_after(self, delay: float) -> None:
         await asyncio.sleep(delay)
-        if self.transport.mode == "audio" and not self.ended:
+        if self.transport.mode == "audio" and not self.ended and not self._may_reply_in_other_script():
+            # (no English "Okay." filler when the reply is likely in Telugu: that would be a second voice)
             await self._enqueue(random.choice(LANGUAGES[self.lang]["fillers"]), filler=True)
 
     @staticmethod
@@ -745,9 +770,41 @@ class CallSession:
         for part in (speech_chunks(text) if self.transport.mode == "audio" else [text]):
             await self._enqueue(part)
 
-    async def _enqueue(self, text: str, filler: bool = False) -> None:
-        # A sentence in another script (e.g. the agent asking "తెలుగులో మాట్లాడదామా?") is voiced in that language.
-        lang = detect_script_language(text) or self.lang
+    def _may_reply_in_other_script(self) -> bool:
+        if self._voice_lang != "en":
+            return False
+        last = next((m.get("content") or "" for m in reversed(self.messages) if m.get("role") == "user"), "")
+        last = re.sub(r"\[.*?\]", "", str(last))
+        return bool(detect_script_language(last)) or (bool(last.strip()) and not looks_english(last))
+
+    async def _enqueue_reply(self, text: str, held: list[str] | None) -> None:
+        if held is None:
+            await self._enqueue(text)
+            return
+        script = detect_script_language(text)
+        if not script and not held_released(held):
+            held.append(text)
+            return
+        if script:
+            self._voice_lang = script
+        for h in [h for h in held if isinstance(h, str)]:
+            await self._enqueue(h)
+        held.clear()
+        held.append(_RELEASED)
+        await self._enqueue(text)
+
+    async def _enqueue(self, text: str, filler: bool = False, sticky: bool = True) -> None:
+        # One voice per reply: a Telugu reply's English-only bits ("Hmm, okay.", "BIAAPA approved.") are read by the
+        # Telugu voice too, never a second English voice mid-reply. A sentence in Telugu/Kannada/... letters sets the
+        # voice; Latin-only sentences keep the voice already in use. (sticky=False: a one-off line such as the
+        # "తెలుగులో మాట్లాడదామా?" offer is voiced in its own language without changing the call's voice.)
+        script = detect_script_language(text)
+        if script:
+            lang = script
+            if sticky:
+                self._voice_lang = script
+        else:
+            lang = getattr(self, "_voice_lang", None) or self.lang
         audio = None
         if self.transport.mode == "audio" and self.tts is not None:
             # Start making the audio now, while earlier sentences are still playing (prefetch).

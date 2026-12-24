@@ -379,3 +379,45 @@ def test_language_name_in_any_script_and_repeated():
     t = LanguageTracker(current="te", allowed=["en", "hi", "te", "kn", "ta"], mode="on_request")
     assert t.update("కన్నడ").switched and t.current == "kn"
 
+
+
+def test_one_voice_per_reply_for_mixed_telugu_english():
+    import asyncio
+    import types
+    from app.voice.session import CallSession
+
+    q = asyncio.Queue()
+    fake = types.SimpleNamespace(transport=types.SimpleNamespace(mode="text"), tts=None, _speak_q=q, _voice_lang="en",
+                                 tracker=types.SimpleNamespace(current="en"))
+    fake.lang = "en"
+
+    async def run():
+        for part in ["Hmm, okay.", "Sarjapur Road లో plots లేవండి.", "Nest Grove is BIAAPA approved.", "మీ budget ఎంత?"]:
+            await CallSession._enqueue(fake, part)
+        await CallSession._enqueue(fake, "ಕನ್ನಡದಲ್ಲಿ ಮಾತಾಡೋಣವಾ?", sticky=False)
+        await CallSession._enqueue(fake, "Okay.")
+        return [q.get_nowait()[1] for _ in range(q.qsize())]
+
+    # the opening "Hmm, okay." comes before any Telugu, so it keeps the voice already in use
+    assert asyncio.run(run()) == ["en", "te", "te", "te", "kn", "te"]
+
+
+def test_english_opening_waits_for_the_telugu_sentence():
+    import asyncio
+    import types
+    from app.voice.session import CallSession
+
+    q = asyncio.Queue()
+    fake = types.SimpleNamespace(transport=types.SimpleNamespace(mode="text"), tts=None, _speak_q=q, _voice_lang="en",
+                                 messages=[{"role": "user", "content": "Nenu oka plot alochistunnanu."}])
+    fake.lang = "en"
+    fake._enqueue = lambda *a, **k: CallSession._enqueue(fake, *a, **k)
+    fake._may_reply_in_other_script = lambda: CallSession._may_reply_in_other_script(fake)
+
+    async def run():
+        held = [] if fake._may_reply_in_other_script() else None
+        for part in ["Hmm,", "Sarjapur Road లో plots లేవండి.", "Nest Grove is BIAAPA approved."]:
+            await CallSession._enqueue_reply(fake, part, held)
+        return [q.get_nowait()[:2] for _ in range(q.qsize())]
+
+    assert asyncio.run(run()) == [("Hmm,", "te"), ("Sarjapur Road లో plots లేవండి.", "te"), ("Nest Grove is BIAAPA approved.", "te")]
