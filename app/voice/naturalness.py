@@ -70,6 +70,15 @@ _HI_FEMININE = [
      lambda m: m.group(1) + m.group(2) + ("ती" if m.group(3) == "ता" else "रही") + m.group(4) + "थी"),
 ]
 # English-style honorifics or other languages' particles that slip into the wrong language.
+# "మాది" / "ನಮ್ಮದು" mean "ours" (end of a sentence: "ఆ project మాది"). Before a noun or "దగ్గర" it must be "మా"/"ನಮ್ಮ":
+# "మాది దగ్గర plots ఉన్నాయి" -> "మా దగ్గర plots ఉన్నాయి".
+_OURS_BEFORE_NOUN = {
+    "te": [(re.compile(r"మాది(\s+)(?=దగ్గర|దగ్గిర|daggara|project|projects|company|site|plots?|flats?|villas?|team|office|ప్రాజెక్ట్|కంపెనీ|సైట్|ప్లాట్|ఫ్లాట్|టీమ్|ఆఫీస్)"), r"మా\1"),
+           (re.compile(r"మాకు(\s+)(?=దగ్గర)"), r"మా\1"),
+           (re.compile(r"\b([Mm])aa?di(\s+)(?=d[ae]gg?[ai]ra\b)"), r"\1aa\2")],  # romanised: "Madi daggara"
+    "kn": [(re.compile(r"ನಮ್ಮದು(\s+)(?=ಹತ್ತಿರ|ಹತ್ರ|project|projects|company|site|plots?|flats?|villas?|team|office)"), r"ನಮ್ಮ\1")],
+    "ta": [(re.compile(r"எங்களோட(\s+)கிட்ட"), r"எங்க\1கிட்ட")],
+}
 _WRONG_PARTICLE = {
     "kn": [(re.compile(r"\s*(ಅಂಡಿ|అండి)(?=[\s,.!?]|$)"), "")],
     "ta": [(re.compile(r"\s*(అండి|ಅಂಡಿ|ரீ)(?=[\s,.!?]|$)"), "")],
@@ -82,7 +91,7 @@ def fix_grammar(s: str, lang: str, female: bool = True) -> str:
     if lang == "hi" and female:
         for rx, rep in _HI_FEMININE:
             s = rx.sub(rep, s)
-    for rx, rep in _WRONG_PARTICLE.get(lang, []):
+    for rx, rep in _OURS_BEFORE_NOUN.get(lang, []) + _WRONG_PARTICLE.get(lang, []):
         s = rx.sub(rep, s)
     return s
 

@@ -29,7 +29,7 @@ from app.db import db_session
 from app.events import bus
 from app.models import Agent, Call, Lead, utcnow
 from app.voice.languages import (LANGUAGES, OPT_OUT_PATTERNS, VOICEMAIL_PATTERNS, LanguageTracker, asks_language_change,
-                                 classify_short, detect_language_request, detect_script_language, looks_english, is_exclamation, is_line_check, is_noise_word, voice_for)
+                                 classify_short, detect_language_request, detect_script_language, fix_wrong_script, looks_english, is_exclamation, is_line_check, is_noise_word, voice_for)
 from app.voice.llm.base import create_llm
 from app.voice.phrases import default_opening, phrase
 from app.voice.naturalness import Naturalizer
@@ -353,6 +353,9 @@ class CallSession:
         text = (text or "").strip()
         if not text or self.ended:
             return
+        fixed = fix_wrong_script(text, self.lang)
+        if fixed != text:  # Telugu heard but written in Hindi letters
+            text, stt_lang = fixed, detect_script_language(fixed) or self.lang
         if self.stt and is_exclamation(text):
             # "Hey!" / "Hush!" from a sneeze, cough or laugh: not an answer. Keep waiting for real words.
             self._utt_levels = []

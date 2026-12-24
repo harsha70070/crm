@@ -431,3 +431,17 @@ def test_hindi_female_verbs_and_wrong_particles():
     assert fix_grammar("लोग आते हैं, वह आता है।", "hi") == "लोग आते हैं, वह आता है।"
     assert fix_grammar("मैं कॉल करूंगा।", "hi", female=False) == "मैं कॉल करूंगा।"
     assert fix_grammar("ಸರಿ ಅಂಡಿ, ನಾಳೆ ಬನ್ನಿ.", "kn") == "ಸರಿ, ನಾಳೆ ಬನ್ನಿ."
+
+
+def test_maa_daggara_and_telugu_in_hindi_letters():
+    from app.voice.languages import fix_wrong_script
+    from app.voice.naturalness import fix_grammar
+    assert fix_grammar("మాది దగ్గర అన్ని plots available ఉన్నాయి.", "te") == "మా దగ్గర అన్ని plots available ఉన్నాయి."
+    assert fix_grammar("ఆ project మాది.", "te") == "ఆ project మాది."
+    assert fix_grammar("Madi daggara plots unnai.", "te") == "Maa daggara plots unnai."
+    assert fix_wrong_script("मा दग्गर प्लॉट्स उन्नाई", "te") == "మా దగ్గర ప్లాట్స్ ఉన్నాయి"
+    assert fix_wrong_script("गचीबौली लो फ्लैट कावालि", "te") == "గచీబౌలీ లో ఫ్లాట్ కావాలి"
+    assert fix_wrong_script("मुझे हिंदी में बात करनी है", "te") == "मुझे हिंदी में बात करनी है"  # real Hindi stays
+    assert fix_wrong_script("मा दग्गर प्लॉट्स उन्नाई", "en") == "మా దగ్గర ప్లాట్స్ ఉన్నాయి"
+    assert fix_wrong_script("नन्गे बेंगलूरल्लि फ्लॅट बेकु", "en").endswith("ಬೇಕು")
+    assert fix_wrong_script("नमस्ते", "en") == "नमस्ते"

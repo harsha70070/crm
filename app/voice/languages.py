@@ -447,3 +447,82 @@ class LanguageTracker:
         if lang not in self.history:
             self.history.append(lang)
         return LanguageDecision(lang, lang != before, reason)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Speech-to-text sometimes hears Telugu (or Kannada) but writes it in Hindi letters: "मा दग्गर प्लॉट्स उन्नाई".
+# Indian scripts line up letter for letter, so when the call is in Telugu/Kannada and the Devanagari text has no
+# real Hindi words in it, we rewrite it in the call's own script ("మా దగ్గర ప్లాట్స్ ఉన్నాయి").
+_HINDI_WORDS = re.compile(
+    r"(?:^|\s)(है|हैं|हूँ|हूं|था|थी|थे|में|का|की|के|को|से|पर|नहीं|नही|क्या|मैं|मुझे|आप|आपका|आपको|हम|हाँ|हां|जी|"
+    r"कर|करना|करो|करें|चाहिए|बोलिए|बताइए|और|लेकिन|भी|तो|यह|वह|ये|वो|कब|कहाँ|कितना|कितने|कौन|अभी|बहुत|ठीक|अच्छा)(?=[\s,.?!।]|$)")
+_SCRIPT_OFFSET = {"te": 0x0C00 - 0x0900, "kn": 0x0C80 - 0x0900}
+_SPECIAL = {  # Devanagari letters with no twin at the same place ("ै" is the "a" of flat/plan in Hindi spelling)
+    "te": {"ॉ": "ా", "ै": "ా", "ऑ": "ఆ", "ऍ": "ఎ", "ॅ": "ె", "ऩ": "న", "ऴ": "ళ", "़": "", "।": ".", "॥": "."},
+    "kn": {"ॉ": "ಾ", "ै": "ಾ", "ऑ": "ಆ", "ऍ": "ಎ", "ॅ": "ೆ", "ऩ": "ನ", "़": "", "।": ".", "॥": "."},
+}
+
+
+def _to_script(text: str, lang: str) -> str:
+    import unicodedata
+
+    off, special, out = _SCRIPT_OFFSET[lang], _SPECIAL[lang], []
+    for ch in text:
+        if ch in special:
+            out.append(special[ch])
+            continue
+        cp = ord(ch)
+        if 0x0900 <= cp <= 0x097F:
+            twin = chr(cp + off)
+            out.append(twin if unicodedata.name(twin, "") else "")
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
+_VIRAMA = {"te": "\u0C4D", "kn": "\u0CCD"}
+
+
+def _word_fix(word: str, lang: str) -> str:
+    """Hindi drops the vowel at the end of a word ("प्लॉट" = plot) and writes "-ाई" where Telugu writes "-ాయి"."""
+    base = 0x0C00 if lang == "te" else 0x0C80
+    is_cons = lambda c: base + 0x15 <= ord(c) <= base + 0x39  # noqa: E731
+    is_sign = lambda c: base + 0x3E <= ord(c) <= base + 0x4C  # noqa: E731
+    ii = {"te": ("ఇ", "ఈ"), "kn": ("ಇ", "ಈ")}[lang]
+    ya = {"te": "య", "kn": "ಯ"}[lang]
+    vi = {"te": ("ి", "ీ"), "kn": ("ಿ", "ೀ")}[lang]
+    out = ""
+    for i, c in enumerate(word):
+        if c in ii and out and (is_sign(out[-1]) or is_cons(out[-1])):
+            out += ya + vi[0]  # "-ाई" is "-ాయి" (short i) in Telugu/Kannada
+        else:
+            out += c
+    # English words end in a consonant ("प्लॉट" = plot, "साइट" = site): only after a long vowel or in "-ts",
+    # since Telugu/Kannada words themselves end in a vowel ("దగ్గర", "ఒక").
+    core = out.rstrip(".,?!")
+    long_signs = {chr(base + o) for o in (0x3E, 0x40, 0x47, 0x48, 0x4B, 0x4C)}
+    if len(core) > 2 and is_cons(core[-1]) and (core[-2] in long_signs or (core[-2] == _VIRAMA[lang] and core[-1] in "సಸ")):
+        out = core + _VIRAMA[lang] + out[len(core):]
+    return out
+
+
+# Everyday words that give the language away once the text is in the right script.
+_TE_MARKERS = re.compile(r"(లో|ఉన్నాయి|ఉంది|కావాలి|నేను|మీరు|చెప్పండి|లేదు|అవును|అండి|ఏంటి|ఎంత|ఏంత|మా|మీ|నాకు|మాకు|వస్తా|చేస్తా|ఆలోచిస్త|దగ్గర|ఇక్కడ|అక్కడ)(?=[\s.,?!]|$)")
+_KN_MARKERS = re.compile(r"(ಬೇಕು|ಅಲ್ಲಿ|ಇಲ್ಲ|ನಾನು|ನೀವು|ಹೇಳಿ|ಇದೆ|ಇವೆ|ಹೌದು|ನಮಗೆ|ನನಗೆ|ನನ್ಗೆ|ಎಷ್ಟು|ಏನು|ಮಾಡಿ|ಬನ್ನಿ|ಹತ್ರ|ರೀ)(?=[\s.,?!]|$)")
+
+
+def fix_wrong_script(text: str, call_lang: str) -> str:
+    """Telugu/Kannada speech that came back in Hindi letters, rewritten in the right script. Real Hindi is left alone.
+    In a Telugu or Kannada call the call's language is used; otherwise everyday words decide (or nothing changes)."""
+    if detect_script_language(text) != "hi" or _HINDI_WORDS.search(text):
+        return text
+    convert = lambda lang: " ".join(_word_fix(w, lang) for w in _to_script(text, lang).split(" "))  # noqa: E731
+    if call_lang in _SCRIPT_OFFSET:
+        return convert(call_lang)
+    te, kn = convert("te"), convert("kn")
+    te_hits, kn_hits = len(_TE_MARKERS.findall(te)), len(_KN_MARKERS.findall(kn))
+    if te_hits > kn_hits:
+        return te
+    if kn_hits > te_hits:
+        return kn
+    return text

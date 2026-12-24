@@ -13,6 +13,7 @@ GRAMMAR = {
 - Always respectful "మీరు" with matching verbs: "మీరు చూస్తున్నారా?", "మీకు ఏ area కావాలి?", "చెప్పండి", "రండి". Never "నువ్వు", "చెప్పు", "రా".
 - Verb at the end of the sentence (subject, object, verb). Short, complete sentences; never a half sentence.
 - Agreement: one thing takes "ఉంది/లేదు" ("flat ఉంది"), several take "ఉన్నాయి/లేవు" ("plots ఉన్నాయి", "plots లేవు").
+- "Our / with us" is "మా": "మా దగ్గర plots ఉన్నాయి", "మా project", "మా team". "మాది" means "ours" and only ends a sentence ("ఆ project మాది"); never "మాది దగ్గర". Same for "మీ" vs "మీది": "మీ budget", "మీ దగ్గర".
 - English words take Telugu endings with a space: "Whitefield లో", "budget ఎంత?", "site visit కి", "Sunday నాడు" / "Sunday రోజు".
 - Questions end in "-ఆ?" or a question word: "వస్తారా?", "ఎప్పుడు వీలవుతుంది?". Don't translate English sentences word by word ("మీకు మంచి రోజు ఉండాలి" is wrong; say "ఉంటాను అండి, bye!").
 - Never use Kannada, Tamil or Hindi words or letters inside Telugu.""",
@@ -21,12 +22,14 @@ GRAMMAR = {
 - Always respectful "ನೀವು" with matching verbs: "ನೀವು ಬರ್ತೀರಾ?", "ನಿಮಗೆ ಯಾವ area ಬೇಕು?", "ಹೇಳಿ". Never "ನೀನು", "ಹೇಳು", "ಬಾ".
 - Verb at the end. Short, complete sentences.
 - One thing: "ಇದೆ/ಇಲ್ಲ" ("flat ಇದೆ"); several: "ಇವೆ" ("plots ಇವೆ").
+- "Our / with us" is "ನಮ್ಮ": "ನಮ್ಮ ಹತ್ರ plots ಇವೆ", "ನಮ್ಮ project". "ನಮ್ಮದು" (ours) only ends a sentence.
 - English words take Kannada endings: "Whitefield ಅಲ್ಲಿ" / "Whitefield ನಲ್ಲಿ", "budget ಎಷ್ಟು?", "site visit ಗೆ", "Sunday ದಿನ".
 - Kannada is NOT Telugu: never "అండి/ಅಂಡಿ", "ఉంది", "చెప్పండి", "గారు". Polite word is "ರೀ" (at most once), "ಅವರೇ" after a name. Kannada script only.""",
     "ta": """# Tamil grammar (check every sentence before you say it)
 - Speak everyday spoken Chennai Tamil, not written/literary Tamil: "இருக்கு", "வேணுமா?", "அனுப்புறேன்", "சொல்லுங்க", "வாங்க", "பாக்கலாமா?". Avoid "இருக்கிறது", "அனுப்புகிறேன்", "தெரிவிக்கவும்".
 - Always respectful "நீங்க" with "-ங்க" verbs: "நீங்க வருவீங்களா?", "உங்களுக்கு எந்த area வேணும்?". Never "நீ", "சொல்லு", "வா".
 - Verb at the end. Short, complete sentences.
+- "Our / with us": "எங்ககிட்ட plots இருக்கு", "எங்க project".
 - English words take Tamil endings: "Whitefield-ல", "budget எவ்வளவு?", "site visit-க்கு", "Sunday அன்னைக்கு".
 - Never Telugu/Kannada words ("అండి", "ರೀ") inside Tamil. Tamil script only.""",
     "hi": """# Hindi grammar (check every sentence before you say it)
