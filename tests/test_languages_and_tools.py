@@ -314,7 +314,7 @@ def test_native_voice_per_language(monkeypatch):
     monkeypatch.delenv("SARVAM_VOICE_STYLE", raising=False); monkeypatch.delenv("SARVAM_VOICES", raising=False)
     st._BAD_SPEAKERS.clear()
     r = st.build_request("నమస్తే", "te", "", 16000)
-    assert r["speaker"] == "pooja_te_conversation" and r["model"] == "bulbul:v4-flash" and r["enable_preprocessing"]
+    assert r["speaker"] == "kavitha_te_narration" and r["model"] == "bulbul:v4-flash" and r["enable_preprocessing"]
     assert st.build_request("ನಮಸ್ಕಾರ", "kn", "", 16000)["model"] == "bulbul:v3"
     monkeypatch.setenv("SARVAM_VOICES", '{"te": "kavitha_te_narration"}')
     assert st.build_request("x", "te", "", 16000)["speaker"] == "kavitha_te_narration"
@@ -340,11 +340,11 @@ def test_refused_native_voice_falls_back(monkeypatch):
 
     async def post(url, json=None, headers=None):
         seen.append(json["speaker"])
-        return R(400, {"error": "invalid speaker"}) if json["speaker"] == "pooja_te_conversation" else R(200, {"audios": [wav]})
+        return R(400, {"error": "invalid speaker"}) if json["speaker"] == "kavitha_te_narration" else R(200, {"audios": [wav]})
 
     t = st.SarvamTTS(16000); t._client.post = post
     async def run(): return b"".join([p async for p in t.stream("నమస్తే", "te", "")])
-    assert asyncio.run(run()) and seen == ["pooja_te_conversation", "priya"]
+    assert asyncio.run(run()) and seen == ["kavitha_te_narration", "priya"]
     assert st.pick_speaker("te", "") == "priya"                      # remembered for the rest of the run
     st._BAD_SPEAKERS.clear()
 

@@ -4,7 +4,7 @@ One sentence per request (REST). The call session already speaks sentence by sen
 sentence is synthesised while the current one plays. Audio is requested at the call's own sample rate
 (8 kHz for phone lines, 16 kHz for the browser), so no resampling is needed in the normal case.
 
-Voices: by default each language gets a native speaker (NATIVE_VOICES below, e.g. pooja_te_conversation for
+Voices: by default each language gets a native speaker (NATIVE_VOICES below, e.g. kavitha_te_narration for
 Telugu). SARVAM_VOICE_STYLE=single goes back to one speaker (SARVAM_TTS_SPEAKER, default priya) for every
 language; SARVAM_VOICES='{"te": "..."}' picks your own per language. Voice names on the agent that look like
 Sarvam speakers (no "Neural" suffix) override everything. SARVAM_TTS_PACE sets the speed.
@@ -32,7 +32,7 @@ REST_RATES = (8000, 16000, 22050, 24000, 32000, 44100, 48000)
 # bulbul:v4-flash personas are named <name>_<language>_<style>; where Sarvam has no conversational persona for a
 # language yet, we use its best-rated bulbul:v3 speaker for that language (Sarvam's CER ranking).
 NATIVE_VOICES = {
-    "female": {"te": "pooja_te_conversation", "hi": "aparna_hi_customer", "en": "simran_en_sales",
+    "female": {"te": "kavitha_te_narration", "hi": "aparna_hi_customer", "en": "simran_en_sales",
                "kn": "ishita", "ta": "ishita"},
     "male": {"te": "tarun_te_narration", "hi": "shubh_hi_customer", "en": "sunny_en_social",
              "kn": "shubh", "ta": "gokul_ta_narration"},
