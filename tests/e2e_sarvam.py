@@ -105,7 +105,9 @@ def main() -> int:
             and (seen["stt_query"] or {}).get("sample_rate") == "16000",
             "agent audio streamed to the caller": r["audio_bytes"] > 16000,
             "TTS requested at 16 kHz with a native voice per language": bool(seen["tts"]) and all(
-                t["speech_sample_rate"] == 16000 and (t["speaker"] in {v for g in __import__("app.voice.tts.sarvam_tts", fromlist=["NATIVE_VOICES"]).NATIVE_VOICES.values() for v in g.values()} or t["speaker"] == "priya")
+                t["speech_sample_rate"] == 16000 and (t["speaker"] in {v for g in __import__("app.voice.tts.sarvam_tts", fromlist=["NATIVE_VOICES"]).NATIVE_VOICES.values() for v in g.values()}
+                     | {sp for items in __import__("app.voice.tts.sarvam_tts", fromlist=["CANDIDATES"]).CANDIDATES.values() for sp, _, _ in items}
+                     or t["speaker"] == "priya")
                 and t["model"] in ("bulbul:v4-flash", "bulbul:v3") for t in seen["tts"]),
             "TTS switched to Telugu voice language": any(t["language_code"] == "te-IN" for t in seen["tts"]),
             "LLM called with tools and the Sarvam model": any(l["tools"] > 0 and l["model"] == "sarvam-105b-conversations" and l["stream"] for l in seen["llm"]),

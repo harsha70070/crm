@@ -232,8 +232,44 @@ def health():
     }
 
 
+@router.get("/voices")
+async def voices_list():
+    """Voices you can pick per language, with the one each agent uses now."""
+    from app.voice.languages import voice_for
+    from app.voice.tts.sarvam_tts import CANDIDATES, VOICE_OK, pick_speaker
+
+    from app.db import db_session
+
+    with db_session() as db:
+        agent = db.scalars(select(Agent).order_by(Agent.id)).first()
+        overrides = dict(agent.voices or {}) if agent else {}
+        gender = agent.voice_gender if agent else "female"
+    out = {}
+    for lang, items in CANDIDATES.items():
+        current = pick_speaker(lang, voice_for(lang, gender, overrides))
+        out[lang] = {"current": current, "voices": [
+            {"speaker": sp, "label": label, "gender": g} for sp, label, g in items if VOICE_OK.get(sp, True)]}
+    return out
+
+
+@router.post("/voices/choose")
+async def voices_choose(body: dict):
+    """Use this voice for a language on every agent."""
+    from app.voice.tts.sarvam_tts import CANDIDATES
+
+    lang, speaker = str(body.get("lang", "")), str(body.get("speaker", ""))
+    if speaker not in {sp for sp, _, _ in CANDIDATES.get(lang, [])}:
+        raise HTTPException(400, "Unknown voice for this language")
+    from app.db import db_session
+
+    with db_session() as db:
+        for agent in db.scalars(select(Agent)).all():
+            agent.voices = {**(agent.voices or {}), lang: speaker}
+    return {"ok": True, "lang": lang, "speaker": speaker}
+
+
 @router.get("/voices/preview")
-async def voice_preview(lang: str = "en", gender: str = "female"):
+async def voice_preview(lang: str = "en", gender: str = "female", speaker: str = ""):
     """A short sample of the agent's voice in one language (WAV), to compare voices before calling."""
     import io
     import wave
@@ -249,7 +285,7 @@ async def voice_preview(lang: str = "en", gender: str = "female"):
     if not settings.voice_ready:
         raise HTTPException(400, "Add a Sarvam AI key first.")
     tts = create_tts(24000)
-    voice = LANGUAGES[lang]["voices"]["male" if gender == "male" else "female"]
+    voice = speaker or LANGUAGES[lang]["voices"]["male" if gender == "male" else "female"]
     try:
         pcm = b"".join([p async for p in tts.stream(SAMPLE_LINES[lang], lang, voice)])
     finally:

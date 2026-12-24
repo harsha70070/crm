@@ -394,3 +394,17 @@ def test_old_admin_token_still_works(client, monkeypatch):
     monkeypatch.setattr(settings, "admin_password", "")
     assert client.get("/api/leads", headers={"Authorization": "Bearer old-token-123"}).status_code == 200
     assert client.get("/api/leads").status_code == 401
+
+
+def test_pick_a_voice_per_language(client):
+    from app.voice.languages import voice_for
+    from app.voice.tts.sarvam_tts import pick_speaker
+    v = client.get("/api/voices").json()
+    te = [x["speaker"] for x in v["te"]["voices"]]
+    assert "neha" in te and "pooja_te_conversation" in te
+    assert client.post("/api/voices/choose", json={"lang": "te", "speaker": "neha"}).json()["ok"]
+    assert client.get("/api/voices").json()["te"]["current"] == "neha"
+    agent = client.get("/api/agents").json()[0]
+    assert pick_speaker("te", voice_for("te", "female", agent["voices"])) == "neha"     # calls now use it
+    assert client.post("/api/voices/choose", json={"lang": "te", "speaker": "nobody"}).status_code == 400
+    client.post("/api/voices/choose", json={"lang": "te", "speaker": "pooja_te_conversation"})

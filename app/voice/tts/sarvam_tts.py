@@ -37,6 +37,22 @@ NATIVE_VOICES = {
     "male": {"te": "tarun_te_narration", "hi": "shubh_hi_customer", "en": "sunny_en_social",
              "kn": "shubh", "ta": "gokul_ta_narration"},
 }
+# Voices you can choose from on the Go live page (checked at startup; any Sarvam refuses is hidden).
+CANDIDATES = {
+    "te": [("pooja_te_conversation", "Pooja · conversational", "female"), ("neha", "Neha · Sarvam's Telugu showcase voice", "female"),
+           ("kavitha_te_narration", "Kavitha · calm, clear", "female"), ("priya", "Priya · the original voice", "female"),
+           ("ishita", "Ishita · bright", "female"), ("shruti", "Shruti", "female"),
+           ("tarun_te_narration", "Tarun · male", "male"), ("shubh", "Shubh · male", "male"), ("ratan", "Ratan · male", "male")],
+    "kn": [("ishita", "Ishita", "female"), ("neha", "Neha", "female"), ("priya", "Priya", "female"),
+           ("shubh", "Shubh · male", "male"), ("ratan", "Ratan · male", "male")],
+    "ta": [("ishita", "Ishita", "female"), ("ritu", "Ritu", "female"), ("priya", "Priya", "female"),
+           ("gokul_ta_narration", "Gokul · male", "male"), ("vijay_ta_narration", "Vijay · male", "male"), ("ratan", "Ratan · male", "male")],
+    "hi": [("aparna_hi_customer", "Aparna · customer calls", "female"), ("aarti_hi_customer", "Aarti · customer calls", "female"),
+           ("priya", "Priya", "female"), ("shubh_hi_customer", "Shubh · male", "male")],
+    "en": [("simran_en_sales", "Simran · sales", "female"), ("aparna_en_companion", "Aparna · warm", "female"),
+           ("sanchita_en_companion", "Sanchita · warm", "female"), ("ishita", "Ishita", "female"), ("sunny_en_social", "Sunny · male", "male")],
+}
+VOICE_OK: dict[str, bool] = {}
 _BAD_SPEAKERS: set[str] = set()  # personas Sarvam refused (e.g. renamed): fall back to the default speaker
 
 
@@ -143,23 +159,29 @@ SAMPLE_LINES = {
 
 
 async def check_native_voices() -> dict:
-    """At startup: one short word per language with its native voice. Refused voices are swapped for the
-    default speaker before any caller hears them. Costs a few characters."""
+    """At startup: one short word per voice we may use or offer. Refused voices are swapped for the default
+    speaker before any caller hears them, and hidden from the voice picker. Costs a few characters."""
     if not settings.sarvam_api_key:
         return {}
+    words = {"te": "నమస్తే", "hi": "नमस्ते", "en": "Hello", "kn": "ನಮಸ್ಕಾರ", "ta": "வணக்கம்"}
     out = {}
     async with httpx.AsyncClient(timeout=15) as c:
-        for lang, word in (("te", "నమస్తే"), ("hi", "नमस्ते"), ("en", "Hello"), ("kn", "ನಮಸ್ಕಾರ"), ("ta", "வணக்கம்")):
-            for gender_voice in ("", (LANGUAGES[lang]["voices"]["male"])):
-                body = build_request(word, lang, gender_voice, 16000)
+        for lang, word in words.items():
+            speakers = {pick_speaker(lang, ""), pick_speaker(lang, LANGUAGES[lang]["voices"]["male"])}
+            speakers |= {sp for sp, _, _ in CANDIDATES.get(lang, [])}
+            for sp in speakers:
+                body = build_request(word, lang, "", 16000, speaker=sp)
                 try:
                     r = await c.post(settings.sarvam_base_url.rstrip("/") + "/text-to-speech", json=body,
                                      headers={"api-subscription-key": settings.sarvam_api_key})
                     ok = r.status_code < 400
-                    if r.status_code == 400 and body["speaker"] != settings.sarvam_tts_speaker:
-                        _BAD_SPEAKERS.add(body["speaker"])
-                    out[body["speaker"]] = "ok" if ok else f"refused {r.status_code}: {r.text[:120]}"
+                    if r.status_code == 400 and sp != settings.sarvam_tts_speaker:
+                        _BAD_SPEAKERS.add(sp)
+                    out[f"{lang}:{sp}"] = "ok" if ok else f"refused {r.status_code}: {r.text[:120]}"
                 except Exception as e:
-                    out[body["speaker"]] = f"error {e}"
-                log.info("voice check %s %s (%s): %s", lang, body["speaker"], body["model"], out[body["speaker"]])
+                    ok = False
+                    out[f"{lang}:{sp}"] = f"error {e}"
+                # Hide a voice only when Sarvam refuses that voice (400); a credit or network problem isn't its fault.
+                VOICE_OK[sp] = VOICE_OK.get(sp, True) and (ok or not out[f"{lang}:{sp}"].startswith("refused 400"))
+                log.info("voice check %s %s (%s): %s", lang, sp, body["model"], out[f"{lang}:{sp}"])
     return out

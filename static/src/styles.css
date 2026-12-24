@@ -796,5 +796,12 @@ code.env { background: var(--surface-2); border: 1px solid var(--line); padding:
 .login-go { width: 100%; min-height: 48px; justify-content: center; font-size: 1rem; }
 .login-note { margin: 14px 0 0; text-align: center; }
 
-.voice-samples { display: flex; flex-wrap: wrap; gap: 8px; }
-.voice-samples .btn { min-height: 44px; }
+
+.voice-langs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.voice-langs .btn.active { border-color: var(--brand); color: var(--text); background: color-mix(in srgb, var(--brand) 16%, transparent); }
+.voice-list { display: grid; gap: 6px; }
+.voice-row { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 12px; }
+.voice-row.on { border-color: var(--good); }
+.voice-row .voice-name { flex: 1; min-width: 0; }
+.voice-row .btn { min-height: 40px; flex: none; }
+.voice-row .pill.good { color: var(--good); border-color: var(--good); }
