@@ -829,3 +829,8 @@ code.env { background: var(--surface-2); border: 1px solid var(--line); padding:
   .transcript.chat .txt { font-size: 15px; }
 }
 .transcript.chat .turn.right .txt { text-align: left; }
+/* One colour per speaker, whatever the language: Priya always purple, the caller always green. */
+.transcript.chat .turn.agent { --c: var(--brand); }
+.transcript.chat .turn.user { --c: var(--good); }
+.transcript.chat .switch { --c: var(--muted); }
+.transcript.chat .who .native { color: var(--muted); font-weight: 500; }

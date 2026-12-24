@@ -32,8 +32,8 @@ REST_RATES = (8000, 16000, 22050, 24000, 32000, 44100, 48000)
 # bulbul:v4-flash personas are named <name>_<language>_<style>; where Sarvam has no conversational persona for a
 # language yet, we use its best-rated bulbul:v3 speaker for that language (Sarvam's CER ranking).
 NATIVE_VOICES = {
-    "female": {"te": "kavitha_te_narration", "hi": "aparna_hi_customer", "en": "simran_en_sales",
-               "kn": "ishita", "ta": "ishita"},
+    "female": {"te": "kavitha_te_narration", "hi": "aarti_hi_customer", "en": "aparna_en_companion",
+               "kn": "ishita", "ta": "ritu"},
     "male": {"te": "tarun_te_narration", "hi": "shubh_hi_customer", "en": "sunny_en_social",
              "kn": "shubh", "ta": "gokul_ta_narration"},
 }
