@@ -4,9 +4,9 @@ One sentence per request (REST). The call session already speaks sentence by sen
 sentence is synthesised while the current one plays. Audio is requested at the call's own sample rate
 (8 kHz for phone lines, 16 kHz for the browser), so no resampling is needed in the normal case.
 
-Voices: by default each language gets a native speaker (NATIVE_VOICES below, e.g. kavitha_te_narration for
-Telugu). SARVAM_VOICE_STYLE=single goes back to one speaker (SARVAM_TTS_SPEAKER, default priya) for every
-language; SARVAM_VOICES='{"te": "..."}' picks your own per language. Voice names on the agent that look like
+Voices: by default ONE voice speaks every language (ONE_VOICES below; chosen on Go live, stored on the agent as
+voices["all"]), so a caller who moves from Telugu to Kannada hears the same Priya. SARVAM_VOICE_STYLE=native gives
+each language its own native speaker (NATIVE_VOICES, e.g. kavitha_te_narration for Telugu) instead; SARVAM_VOICES='{"te": "..."}' picks your own per language. Voice names on the agent that look like
 Sarvam speakers (no "Neural" suffix) override everything. SARVAM_TTS_PACE sets the speed.
 Docs: https://docs.sarvam.ai/api-reference/text-to-speech/convert
 """
@@ -52,8 +52,27 @@ CANDIDATES = {
     "en": [("simran_en_sales", "Simran · sales", "female"), ("aparna_en_companion", "Aparna · warm", "female"),
            ("sanchita_en_companion", "Sanchita · warm", "female"), ("ishita", "Ishita", "female"), ("sunny_en_social", "Sunny · male", "male")],
 }
+# ONE voice for the whole call (the default): a bulbul:v3 speaker speaks all our languages, so when the caller moves
+# from Telugu to Kannada or Hindi, Priya follows in the same voice. Ranked by Sarvam's pronunciation tests (CER):
+# priya and ishita are their tier-1 voices; Sarvam recommends priya/neha for Telugu, ishita/neha for Kannada,
+# ishita/ritu for Tamil, priya for Hindi and ishita for English.
+ONE_VOICES = [
+    ("priya", "Priya · clearest in Telugu and Hindi", "female"),
+    ("ishita", "Ishita · clearest in Kannada, Tamil and English", "female"),
+    ("neha", "Neha · good in Telugu and Kannada", "female"),
+    ("kavitha", "Kavitha", "female"), ("ritu", "Ritu · good in Tamil", "female"), ("roopa", "Roopa", "female"),
+    ("pooja", "Pooja", "female"), ("shubh", "Shubh · male", "male"), ("ratan", "Ratan · male", "male"),
+]
+ONE_VOICE_DEFAULT = {"female": "priya", "male": "shubh"}
 VOICE_OK: dict[str, bool] = {}
 _BAD_SPEAKERS: set[str] = set()  # personas Sarvam refused (e.g. renamed): fall back to the default speaker
+
+
+def voice_mode() -> str:
+    """"one" (default): the same voice in every language. "native": a separate native voice per language."""
+    from app.voice.languages import voice_mode as _vm
+
+    return _vm()
 
 
 def model_for(speaker: str) -> str:
@@ -67,17 +86,18 @@ def pick_speaker(lang: str, voice: str) -> str:
 
     if voice and "neural" not in voice.lower() and "-" not in voice:
         return voice
-    style = os.getenv("SARVAM_VOICE_STYLE", "native").strip().lower()
-    if style == "single":
-        return settings.sarvam_tts_speaker
+    style = voice_mode()
+    info = LANGUAGES.get(lang) or LANGUAGES["en"]
+    gender = "male" if voice and voice == info["voices"].get("male") else "female"
+    if style == "one":
+        sp = ONE_VOICE_DEFAULT[gender]
+        return settings.sarvam_tts_speaker if sp in _BAD_SPEAKERS else sp
     try:
         custom = json.loads(os.getenv("SARVAM_VOICES", "") or "{}")
     except ValueError:
         custom = {}
     if custom.get(lang):
         return custom[lang]
-    info = LANGUAGES.get(lang) or LANGUAGES["en"]
-    gender = "male" if voice and voice == info["voices"].get("male") else "female"
     speaker = NATIVE_VOICES[gender].get(lang) or settings.sarvam_tts_speaker
     return settings.sarvam_tts_speaker if speaker in _BAD_SPEAKERS else speaker
 
@@ -168,7 +188,10 @@ async def check_native_voices() -> dict:
     async with httpx.AsyncClient(timeout=15) as c:
         for lang, word in words.items():
             speakers = {pick_speaker(lang, ""), pick_speaker(lang, LANGUAGES[lang]["voices"]["male"])}
-            speakers |= {sp for sp, _, _ in CANDIDATES.get(lang, [])}
+            if voice_mode() == "one":
+                speakers |= {sp for sp, _, _ in ONE_VOICES}
+            else:
+                speakers |= {sp for sp, _, _ in CANDIDATES.get(lang, [])}
             for sp in speakers:
                 body = build_request(word, lang, "", 16000, speaker=sp)
                 try:

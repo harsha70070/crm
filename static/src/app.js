@@ -1372,7 +1372,7 @@
           `<div style="display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)"><span>${k}</span><span class="small" style="color:${ok(v) ? "var(--good)" : "var(--warn)"};text-align:right">${esc(v)}</span></div>`).join("")}
         ${browser ? "" : `<button class="btn mt" id="diag">${icon("plug")}Check connections</button><div id="diag-out" class="small" aria-live="polite"></div>`}</div></section>
       ${browser || !h.voices ? "" : `<section class="panel" id="voice-panel"><div class="panel-head"><h2>Priya's voice</h2></div><div class="panel-body small">
-        <p style="margin-top:0">${esc(h.voices.provider)}. Pick a language, listen, and tap <b>Use</b> on the one you like. It applies to every call from now on.</p>
+        <p style="margin-top:0">${h.voices.mode === "one" ? "One voice speaks every language, so when a caller moves from Telugu to Kannada or Hindi, Priya follows in the same voice. Pick a language to hear each voice in it, then tap <b>Use</b>." : `${esc(h.voices.provider)}. Pick a language, listen, and tap <b>Use</b> on the one you like.`} It applies to every call from now on.</p>
         <div class="seg voice-langs" role="tablist">${["te", "kn", "ta", "hi", "en"].map((l, i) => `<button class="btn${i ? "" : " active"}" role="tab" aria-selected="${!i}" data-vlang="${l}">${esc(LANG[l].native)}</button>`).join("")}</div>
         <div id="voice-list" class="voice-list" aria-live="polite"><p class="muted">Loading voices…</p></div>
         <p class="muted" style="margin:12px 0 0">Still not natural enough? Add a Cartesia key as the Secret <code class="env">CARTESIA_API_KEY</code> (cartesia.ai, from $5/month) for its native Telugu, Kannada and Tamil speakers, or clone a real Telugu speaker's voice.</p></div></section>`}
@@ -1427,7 +1427,12 @@
         });
         $$("[data-use]").forEach((b) => b.onclick = async () => {
           b.disabled = true;
-          try { await API.post("/api/voices/choose", { lang: vlang, speaker: b.dataset.use }); voices[vlang].current = b.dataset.use; draw(); toast("Voice updated for " + LANG[vlang].name); }
+          const one = voices.mode === "one";
+          try {
+            await API.post("/api/voices/choose", { lang: one ? "all" : vlang, speaker: b.dataset.use });
+            for (const l of one ? ["te", "kn", "ta", "hi", "en"] : [vlang]) voices[l].current = b.dataset.use;
+            draw(); toast(one ? "Priya now uses this voice in every language" : "Voice updated for " + LANG[vlang].name);
+          }
           catch (e) { toast(e.message, true); b.disabled = false; }
         });
       };

@@ -396,7 +396,8 @@ def test_old_admin_token_still_works(client, monkeypatch):
     assert client.get("/api/leads").status_code == 401
 
 
-def test_pick_a_voice_per_language(client):
+def test_pick_a_voice_per_language(client, monkeypatch):
+    monkeypatch.setenv("SARVAM_VOICE_STYLE", "native")  # per-language voices
     from app.voice.languages import voice_for
     from app.voice.tts.sarvam_tts import pick_speaker
     v = client.get("/api/voices").json()

@@ -270,9 +270,9 @@ async def translate(body: dict):
 
 @router.get("/voices")
 async def voices_list():
-    """Voices you can pick per language, with the one each agent uses now."""
-    from app.voice.languages import voice_for
-    from app.voice.tts.sarvam_tts import CANDIDATES, VOICE_OK, pick_speaker
+    """Voices you can pick, with the one in use. One-voice mode (default): the same list and choice in every language."""
+    from app.voice.languages import voice_for, voice_mode
+    from app.voice.tts.sarvam_tts import CANDIDATES, ONE_VOICES, VOICE_OK, pick_speaker
 
     from app.db import db_session
 
@@ -280,8 +280,9 @@ async def voices_list():
         agent = db.scalars(select(Agent).order_by(Agent.id)).first()
         overrides = dict(agent.voices or {}) if agent else {}
         gender = agent.voice_gender if agent else "female"
-    out = {}
-    for lang, items in CANDIDATES.items():
+    out = {"mode": voice_mode()}
+    for lang in ("te", "kn", "ta", "hi", "en"):
+        items = ONE_VOICES if out["mode"] == "one" else CANDIDATES.get(lang, [])
         current = pick_speaker(lang, voice_for(lang, gender, overrides))
         out[lang] = {"current": current, "voices": [
             {"speaker": sp, "label": label, "gender": g} for sp, label, g in items if VOICE_OK.get(sp, True)]}
@@ -290,12 +291,13 @@ async def voices_list():
 
 @router.post("/voices/choose")
 async def voices_choose(body: dict):
-    """Use this voice for a language on every agent."""
-    from app.voice.tts.sarvam_tts import CANDIDATES
+    """Use this voice on every agent: for every language (lang "all", one-voice mode) or for one language."""
+    from app.voice.tts.sarvam_tts import CANDIDATES, ONE_VOICES
 
-    lang, speaker = str(body.get("lang", "")), str(body.get("speaker", ""))
-    if speaker not in {sp for sp, _, _ in CANDIDATES.get(lang, [])}:
-        raise HTTPException(400, "Unknown voice for this language")
+    lang, speaker = str(body.get("lang", "") or "all"), str(body.get("speaker", ""))
+    allowed = {sp for sp, _, _ in ONE_VOICES} if lang == "all" else {sp for sp, _, _ in CANDIDATES.get(lang, [])}
+    if speaker not in allowed:
+        raise HTTPException(400, "Unknown voice")
     from app.db import db_session
 
     with db_session() as db:
@@ -334,19 +336,20 @@ async def voice_preview(lang: str = "en", gender: str = "female", speaker: str =
 
 def voices_status() -> dict:
     from app.voice.tts.cartesia_tts import cartesia_enabled
+    from app.voice.languages import voice_for, voice_mode
     from app.voice.tts.sarvam_tts import pick_speaker
 
     if cartesia_enabled():
         return {"provider": "Cartesia Sonic (native voices), Sarvam as backup"}
-    out = {"provider": "Sarvam Bulbul (native voice per language)",
-           "speakers": {l: pick_speaker(l, "") for l in ("en", "hi", "te", "kn", "ta")}}
+    mode = voice_mode()
+    out = {"provider": "Sarvam Bulbul (one voice for every language)" if mode == "one" else "Sarvam Bulbul (native voice per language)",
+           "mode": mode, "speakers": {l: pick_speaker(l, "") for l in ("en", "hi", "te", "kn", "ta")}}
     try:  # what the agent actually uses (chosen on Go live → Priya's voice) and the language calls open in
         from app.db import db_session
         with db_session() as db:
             agent = db.scalars(select(Agent).order_by(Agent.id)).first()
             if agent:
-                chosen = {k: v for k, v in (agent.voices or {}).items() if isinstance(v, str) and v}
-                out["in_use"] = {l: chosen.get(l) or out["speakers"][l] for l in out["speakers"]}
+                out["in_use"] = {l: pick_speaker(l, voice_for(l, agent.voice_gender, agent.voices or {})) for l in out["speakers"]}
                 out["opens_in"] = agent.default_language
     except Exception:  # noqa: BLE001
         pass

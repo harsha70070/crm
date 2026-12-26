@@ -47,7 +47,8 @@ def test_stt_url_and_language_filter(monkeypatch):
     assert s._queue.qsize() == 1 and len(s._buf) == 100
 
 
-def test_tts_request_and_wav():
+def test_tts_request_and_wav(monkeypatch):
+    monkeypatch.setenv("SARVAM_VOICE_STYLE", "native")  # per-language voices
     from app.voice.tts.sarvam_tts import build_request, wav_to_pcm16
     body = build_request("ನಮಸ್ಕಾರ", "kn", "kn-IN-SapnaNeural", 8000)
     assert body["language_code"] == "kn-IN" and body["speech_sample_rate"] == 8000 and body["speaker"] == "ishita"  # native Kannada pick
@@ -59,7 +60,8 @@ def test_tts_request_and_wav():
     assert rate == 8000 and len(pcm) == 1600
 
 
-def test_full_voice_call_through_sarvam():
+def test_full_voice_call_through_sarvam(monkeypatch):
+    monkeypatch.setenv("SARVAM_VOICE_STYLE", "native")  # per-language voices
     """Starts a fake Sarvam and the app, places a browser voice call, checks STT, TTS, LLM, language switch and report."""
     import tests.e2e_sarvam as e2e
     assert e2e.main() == 0

@@ -321,9 +321,23 @@ def locale_to_lang(locale: str | None) -> str | None:
     return LOCALE_TO_LANG.get(locale.lower()) or (locale[:2].lower() if locale[:2].lower() in LANGUAGES else None)
 
 
+def voice_mode() -> str:
+    import os
+
+    style = os.getenv("SARVAM_VOICE_STYLE", "one").strip().lower()
+    return "native" if style in ("native", "per_language", "per-language") else "one"
+
+
 def voice_for(lang: str, gender: str = "female", overrides: dict | None = None) -> str:
+    """The voice for this language. In one-voice mode (default) the agent's single voice (overrides["all"]) is used
+    for every language and per-language picks are ignored, so the voice never changes when the language does."""
+    if overrides and overrides.get("all") and voice_mode() == "one":
+        return overrides["all"]
     if overrides and overrides.get(lang):
-        return overrides[lang]
+        v = overrides[lang]
+        azure_style = "neural" in v.lower() or "-" in v  # an Azure voice name: always per language
+        if azure_style or voice_mode() == "native":
+            return v
     info = LANGUAGES.get(lang) or LANGUAGES["en"]
     return info["voices"].get(gender) or info["voices"]["female"]
 

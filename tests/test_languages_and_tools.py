@@ -310,8 +310,9 @@ def test_voice_isolation_off_without_license_and_safe_without_model(monkeypatch)
 
 
 def test_native_voice_per_language(monkeypatch):
+    monkeypatch.setenv("SARVAM_VOICE_STYLE", "native")  # per-language voices
     from app.voice.tts import sarvam_tts as st
-    monkeypatch.delenv("SARVAM_VOICE_STYLE", raising=False); monkeypatch.delenv("SARVAM_VOICES", raising=False)
+    monkeypatch.delenv("SARVAM_VOICES", raising=False)
     st._BAD_SPEAKERS.clear()
     r = st.build_request("నమస్తే", "te", "", 16000)
     assert r["speaker"] == "kavitha_te_narration" and r["model"] == "bulbul:v4-flash" and r["enable_preprocessing"]
@@ -323,9 +324,10 @@ def test_native_voice_per_language(monkeypatch):
 
 
 def test_refused_native_voice_falls_back(monkeypatch):
+    monkeypatch.setenv("SARVAM_VOICE_STYLE", "native")  # per-language voices
     import asyncio
     from app.voice.tts import sarvam_tts as st
-    monkeypatch.delenv("SARVAM_VOICE_STYLE", raising=False); monkeypatch.delenv("SARVAM_VOICES", raising=False)
+    monkeypatch.delenv("SARVAM_VOICES", raising=False)
     st._BAD_SPEAKERS.clear()
     import base64, io, wave
     buf = io.BytesIO()
@@ -455,3 +457,15 @@ def test_prices_bhk_and_lone_particles_are_said_naturally():
     assert fix_grammar("2 లేదా 3 BHK కావాలా?", "te") == "two లేదా three BHK కావాలా?"
     assert fix_grammar("Sarjapur Road ఆ, Whitefield ఆ?", "te") == "Sarjapur Roadఆ, Whitefieldఆ?"
     assert fix_grammar("ఆ project బాగుంది.", "te") == "ఆ project బాగుంది."  # "that project": untouched
+
+
+def test_one_voice_for_every_language(monkeypatch):
+    monkeypatch.delenv("SARVAM_VOICE_STYLE", raising=False)
+    from app.voice.languages import voice_for
+    from app.voice.tts.sarvam_tts import build_request, pick_speaker
+    old_picks = {"te": "kavitha_te_narration", "kn": "ishita"}  # per-language picks from before are ignored
+    assert {pick_speaker(l, voice_for(l, "female", old_picks)) for l in ("te", "kn", "ta", "hi", "en")} == {"priya"}
+    chosen = {**old_picks, "all": "neha"}
+    assert {pick_speaker(l, voice_for(l, "female", chosen)) for l in ("te", "kn", "ta", "hi", "en")} == {"neha"}
+    body = build_request("ಸರಿ", "kn", voice_for("kn", "female", chosen), 16000)
+    assert body["speaker"] == "neha" and body["model"] == "bulbul:v3" and body["language_code"] == "kn-IN"
