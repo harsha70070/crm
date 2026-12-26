@@ -195,6 +195,38 @@ _ROMANISED_INDIC = {
 }
 
 
+# Which language a romanised sentence is in, from its little words. Speech-to-text often writes Telugu speech in
+# English letters ("Nenu Hyderabad lo mudu bedroom flat chustunnanu") and calls it English.
+_ROMAN_MARKERS = {
+    "te": {"lo", "nenu", "meeru", "naaku", "naku", "meeku", "maaku", "kavali", "kaavali", "kavala", "undi", "untundi",
+           "unnayi", "unnai", "unnaayi", "ledu", "levu", "cheyandi", "cheppandi", "chustunnanu", "chustunna",
+           "chustunnam", "chesta", "chestanu", "vastanu", "vasta", "entha", "enti", "ekkada", "eppudu", "bagundi",
+           "sare", "avunu", "andi", "garu", "inka", "kani", "tarvata", "tharvatha", "ippudu", "ante", "kada", "emi",
+           "alochistunnanu", "anukuntunna", "anukuntunnanu", "konali", "kondam", "matladandi", "unnanu", "unnadu"},
+    "kn": {"naanu", "nanu", "neevu", "nanage", "nimage", "namage", "beku", "beda", "illa", "ide", "ive", "alli", "nalli",
+           "heli", "maadi", "madi", "swalpa", "houdu", "hodu", "aytu", "ree", "yaake", "enu", "eshtu", "yavaga", "banni",
+           "nodona", "thagolona", "tagolona", "ankondidivi", "maathadi", "gottilla", "gotthu"},
+    "ta": {"naan", "neenga", "enakku", "ungalukku", "venum", "vendam", "irukku", "illai", "sollunga", "enna", "enga",
+           "eppo", "evvalavu", "seri", "romba", "konjam", "vaanga", "paakalam", "pesunga", "theriyum", "theriyathu"},
+    "hi": {"mujhe", "aap", "aapko", "aapka", "hai", "hain", "chahiye", "kya", "nahi", "nahin", "kab", "kahan", "kitna",
+           "kitne", "theek", "thik", "accha", "acha", "haan", "mein", "hum", "humein", "hamein", "dekhna", "baat", "karna",
+           "karenge", "boliye", "bataiye", "matlab", "abhi", "lekin", "toh"},
+}
+
+
+def romanised_language(text: str) -> str | None:
+    """"te"/"kn"/"ta"/"hi" for an Indian language written in English letters, None for English (or unclear)."""
+    words = [w.strip(".,!?'\"").lower() for w in text.split()]
+    hits = {l: sum(w in m for w in words) for l, m in _ROMAN_MARKERS.items()}
+    # Telugu "-lo" (in) and "-lu" (plural) stuck to words: "Bangalorelo", "lakshalu", "flatlu".
+    hits["te"] += sum(1 for w in words if len(w) >= 5 and (w.endswith("lo") or w.endswith("alu"))
+                      and w not in ("hello", "hallo", "solo", "polo", "buffalo", "value", "values"))
+    best = max(hits, key=hits.get)
+    if not hits[best] or list(hits.values()).count(hits[best]) > 1:
+        return None
+    return best
+
+
 def looks_english(text: str) -> bool:
     """A real English sentence, not Hindi/Telugu/Kannada written in English letters ("mujhe ghar chahiye")."""
     words = [w.strip(".,!?'\"").lower() for w in text.split()]
@@ -413,15 +445,18 @@ class LanguageTracker:
         Noise, background voices and sneezes never get here (the call session drops them first)."""
         script_lang = detect_script_language(text)
         words = _meaningful_word_count(text)
+        roman = None if script_lang else romanised_language(text)
         candidate = None
         if script_lang and script_lang != self.current:
             candidate = script_lang  # Kannada letters can't be Telugu
-        elif not script_lang and self.current != "en":
+        elif roman and roman != self.current:
+            candidate = roman  # "Nenu Hyderabad lo flat chustunnanu" = Telugu in English letters
+        elif not script_lang and not roman and self.current != "en":
             # A real English sentence in a Telugu call ("Can you tell me the price of the 3 BHK?"), not Tenglish
             # ("Sarjapur road lo site visit Saturday ok na?").
             if _latin_word_count(text) >= 4 and looks_english(text) and not script_lang_is_indic(text):
                 candidate = "en"
-        elif not script_lang and self.current == "en" and stt_lang and stt_lang != "en" and not looks_english(text):
+        elif not script_lang and not roman and self.current == "en" and stt_lang and stt_lang != "en" and not looks_english(text):
             candidate = stt_lang  # romanised Hindi/Telugu the speech service recognised ("aap ka project kahan hai")
         if not candidate or candidate not in self.allowed:
             self._pending = None

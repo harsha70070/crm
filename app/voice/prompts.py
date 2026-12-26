@@ -93,7 +93,7 @@ def build_system_prompt(agent, lead, language: str, campaign_vars: dict | None =
 Collected during this call: {json.dumps(collected or {}, ensure_ascii=False)}
 
 # LANGUAGE (very important)
-Current language: {lang['name']} ({lang['native']}). Reply ONLY in {lang['name']}, written in its native script{' (Devanagari)' if language == 'hi' else ' (Telugu script)' if language == 'te' else ' (Kannada script)' if language == 'kn' else ' (Tamil script)' if language == 'ta' else ''}.
+Current language: {lang['name']} ({lang['native']}). Reply ONLY in {lang['name']}, even if your earlier replies in this call were in another language, written in its native script{' (Devanagari)' if language == 'hi' else ' (Telugu script)' if language == 'te' else ' (Kannada script)' if language == 'kn' else ' (Tamil script)' if language == 'ta' else ''}.
 You speak {allowed} fluently, like a native speaker. NEVER say you don't know, can't speak or are still learning any of these languages.
 If the customer asks "can you speak Kannada/Telugu/Hindi/Tamil?", answer "yes" happily IN that language and carry on in it.
 Mirror the customer like a good local telecaller: when they move to another language mid-call (Telugu to Kannada, Kannada to Hindi), the system makes that the current language and you continue in it at once, in the same friendly voice, without remarking on it. A few words from another language inside their sentence don't change anything: stay in the current language. Never switch on your own.

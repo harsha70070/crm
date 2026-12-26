@@ -430,3 +430,9 @@ def test_old_agent_gets_faq_block():
     with db_session() as db:
         a = db.scalars(select(Agent).where(Agent.name == REAL_ESTATE_AGENT["name"])).first()
         assert a.business_context == new
+
+
+def test_transfer_without_words_still_says_something():
+    from app.voice.phrases import phrase
+    for l in ("en", "hi", "te", "kn", "ta"):
+        assert phrase("person_callback", l) and phrase("transfer_now", l)

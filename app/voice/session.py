@@ -29,7 +29,7 @@ from app.db import db_session
 from app.events import bus
 from app.models import Agent, Call, Lead, utcnow
 from app.voice.languages import (LANGUAGES, OPT_OUT_PATTERNS, VOICEMAIL_PATTERNS, LanguageTracker, asks_language_change,
-                                 classify_short, detect_language_request, detect_script_language, fix_wrong_script, looks_english, is_exclamation, is_line_check, is_noise_word, voice_for)
+                                 classify_short, detect_language_request, detect_script_language, fix_wrong_script, looks_english, romanised_language, is_exclamation, is_line_check, is_noise_word, voice_for)
 from app.voice.llm.base import create_llm
 from app.voice.phrases import default_opening, phrase
 from app.voice.naturalness import Naturalizer
@@ -434,6 +434,8 @@ class CallSession:
         if not note and self.stt:
             # A one-line reminder keeps the AI in the call's language (it sometimes drifts into another one).
             note = f"\n[Reply in {cur}.]"
+        if decision.switched:
+            note = f"\n[LANGUAGE IS NOW {cur.upper()}: reply only in {cur}, whatever language earlier replies were in.]" + note
         self.messages.append({"role": "user", "content": text + note + ack_note})
         if self._response_task and not self._response_task.done():
             self._response_task.cancel()
@@ -629,9 +631,14 @@ class CallSession:
                 if spoken:
                     round_text = " ".join(spoken)
                     said_in = detect_script_language(round_text)
-                    if said_in and said_in != self.lang and said_in in (self.tracker.allowed or []) and self._offer_lang is None:
-                        # Priya answered in Telugu (e.g. the caller spoke romanised Telugu): the call is now in Telugu,
-                        # so the next reply, fillers and the transcript label follow it.
+                    last_user = next((m.get("content") or "" for m in reversed(self.messages) if m.get("role") == "user"), "")
+                    last_user = re.sub(r"\[.*?\]|\(.*?\)", "", str(last_user))
+                    caller_in = detect_script_language(last_user) or romanised_language(last_user)
+                    if (said_in and said_in != self.lang and said_in == caller_in and said_in in (self.tracker.allowed or [])
+                            and self._offer_lang is None):
+                        # Priya answered in the language the caller is speaking (e.g. romanised Telugu) while the call
+                        # was still marked otherwise: the call is now in that language. Never when the caller just
+                        # switched away from it (Priya answering in the old language is a slip, not a switch).
                         self.tracker.current = said_in
                         if said_in not in self.tracker.history:
                             self.tracker.history.append(said_in)
@@ -691,6 +698,11 @@ class CallSession:
                     self.transcript.remove(self._current_agent_turn)
 
         if self._pending_transfer:
+            # Never go silent: say what happens next (connecting now, or a person calls back) before the line drops.
+            spoke = any(p.strip() for p in turn_text_parts)
+            if not spoke:
+                await self._say(phrase("transfer_now" if self.agent.transfer_number else "person_callback", self.lang),
+                                record=True)
             await self._drain_speech()
             ok = await self.transport.transfer(self.agent.transfer_number) if self.agent.transfer_number else False
             self.outcome_hint = "transferred"
@@ -754,7 +766,9 @@ class CallSession:
             return f"booked for {when.strftime('%A %d %b %I:%M %p') if when else args.get('when_text')}"
         if name == "transfer_call":
             self._pending_transfer = True
-            return "transferring now" if self.agent.transfer_number else "no transfer number; a person will call back"
+            return ("transferring now: say one short line that you're connecting them" if self.agent.transfer_number else
+                    "no one can take the call right now: apologise in one line and say a person from the team will "
+                    "call them back shortly; the call then ends")
         if name == "mark_do_not_call":
             self.outcome_hint = "dnd_request"
             if self.lead:

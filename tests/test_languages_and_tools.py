@@ -481,3 +481,15 @@ def test_follow_the_caller_mid_call():
     assert not t.update("ಹೌದು ಸರಿ", "kn").switched  # two words: wait for the next sentence
     assert t.update("ಆಯ್ತು ಬನ್ನಿ ನೋಡೋಣ", "kn").switched and t.current == "kn"
     assert t.update("Can you tell me the price of the three BHK flat?", "en").switched and t.current == "en"
+
+
+def test_romanised_indian_languages_switch_too():
+    from app.voice.languages import LanguageTracker, romanised_language
+    assert romanised_language("Nenu Hyderabad lo mudu bedroom flat chustunnanu.") == "te"
+    assert romanised_language("Nanage Whitefield alli flat beku") == "kn"
+    assert romanised_language("Mujhe Chennai mein flat chahiye") == "hi"
+    assert romanised_language("I want a two bedroom flat in Whitefield, Bangalore.") is None
+    assert romanised_language("Hello, yes tell me.") is None
+    t = LanguageTracker(current="en", allowed=["en", "hi", "te", "kn", "ta"])
+    assert t.update("Nenu Hyderabad lo mudu bedroom flat chustunnanu.", "en").switched and t.current == "te"
+    assert not t.update("Sarjapur road lo site visit Saturday ok na?", "en").switched  # Tenglish in a Telugu call
