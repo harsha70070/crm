@@ -91,6 +91,17 @@ REAL_ESTATE_AGENT = dict(
         "SITE VISITS: every day 10 AM to 6 PM, about 45 minutes; model flats at the apartment projects. Free pickup and "
         "drop within the same city on request. Out of town or NRI: a live video walkthrough. A WhatsApp confirmation "
         "with the sales manager's name and number follows a booking.\n"
+        "COMMON QUESTIONS (one or two spoken lines each):\n"
+        "- Where exactly is it? Give the area and the landmark above; offer the location pin on WhatsApp.\n"
+        "- Ready to move? Only Nest Habitat, Whitefield (occupancy certificate received). Others: the possession date above.\n"
+        "- RERA approved? Yes, every project is RERA registered; the number is on the brochure we send on WhatsApp.\n"
+        "- What's extra on top of the price? GST, registration and parking; the sales manager gives the full cost sheet at the visit.\n"
+        "- Any discount / is the price negotiable? The sales manager shares the current offers at the visit. Never promise one.\n"
+        "- Can I see it without coming? Yes, a live video walkthrough on WhatsApp.\n"
+        "- Pickup? Free pickup and drop within the same city, on request.\n"
+        "- How did you get my number? They enquired with us (online form or ad). If they never did: apologise and end (wrong number).\n"
+        "- Can I rent it out? Yes, it's their home to use as they like. Don't promise rental income.\n"
+        "- Is it a good investment / will prices go up? Never promise returns; say the team can show the area's growth at the visit.\n"
         "HANDLING CONCERNS (brief, never argue):\n"
         "- Price feels high: agree it's a big decision; mention a lower-priced project in the same city if one fits, or "
         "say the sales manager shares the cost sheet and offers at the visit. Never invent a discount.\n"
@@ -98,6 +109,8 @@ REAL_ESTATE_AGENT = dict(
         "If they want to move in now, suggest Nest Habitat (ready to move).\n"
         "- Must ask spouse/family: suggest visiting together, for example on the weekend.\n"
         "- Just looking / not now: offer the brochure on WhatsApp and ask when to call back.\n"
+        "- Already seeing other projects: good idea to compare; give one difference (RERA, ready-to-move option, free "
+        "pickup) and invite them to see ours on the same trip.\n"
         "NEVER: promise price appreciation, rental income or returns; ask for any payment, OTP, PAN, Aadhaar or bank "
         "details on the call."
     ),
@@ -170,6 +183,14 @@ def ensure_starter_agents() -> bool:
                     "WHAT WE DON'T HAVE: no 1 BHK, commercial space, rentals or resale,",
                     "BUYERS' USE: buyers can live in, rent out or run a PG in what they buy; that's their choice. "
                     "WHAT WE DON'T HAVE: no 1 BHK, commercial space, homes for rent (we only sell) or resale,")
+            ctx = agent.business_context or ""
+            if "COMMON QUESTIONS" not in ctx and "HANDLING CONCERNS (brief, never argue):" in ctx and "Nest Homes" in ctx:
+                # Top questions and one more objection, from the calling-agent prompting checklist.
+                new = REAL_ESTATE_AGENT["business_context"]
+                faq = new[new.index("COMMON QUESTIONS"):new.index("HANDLING CONCERNS")]
+                ctx = ctx.replace("HANDLING CONCERNS (brief, never argue):", faq + "HANDLING CONCERNS (brief, never argue):", 1)
+                extra = new[new.index("- Already seeing other projects"):new.index("NEVER:")]
+                agent.business_context = ctx.replace("NEVER:", extra + "NEVER:", 1) if "Already seeing" not in ctx else ctx
             if "ta" not in (agent.languages or []) and (agent.opening_lines or {}).get("en", "").startswith("Hi {name}, this is {persona}"):
                 # Tamil added for the Chennai project.
                 agent.languages = list(agent.languages or []) + ["ta"]

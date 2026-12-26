@@ -413,3 +413,20 @@ def test_pick_a_voice_per_language(client, monkeypatch):
 
 def test_translate_needs_text(client):
     assert client.post("/api/translate", json={"text": ""}).status_code == 400
+
+
+def test_old_agent_gets_faq_block():
+    from sqlalchemy import select
+    from app.db import db_session
+    from app.models import Agent
+    from app.seed import REAL_ESTATE_AGENT, ensure_starter_agents
+    new = REAL_ESTATE_AGENT["business_context"]
+    old = new[:new.index("COMMON QUESTIONS")] + new[new.index("HANDLING CONCERNS"):]
+    old = old.replace(new[new.index("- Already seeing other projects"):new.index("NEVER:")], "")
+    with db_session() as db:
+        a = db.scalars(select(Agent).where(Agent.name == REAL_ESTATE_AGENT["name"])).first()
+        a.business_context = old
+    ensure_starter_agents()
+    with db_session() as db:
+        a = db.scalars(select(Agent).where(Agent.name == REAL_ESTATE_AGENT["name"])).first()
+        assert a.business_context == new
