@@ -84,6 +84,8 @@ def pick_speaker(lang: str, voice: str) -> str:
     import json
     import os
 
+    if voice and voice.startswith("clone:"):
+        return voice  # a cloned voice ("clone:<voice_id>"): speaks every language
     if voice and "neural" not in voice.lower() and "-" not in voice:
         return voice
     style = voice_mode()
@@ -140,6 +142,19 @@ class SarvamTTS:
 
     async def stream(self, text: str, lang: str, voice: str, rate: str = "+0%") -> AsyncIterator[bytes]:
         self._cancelled = False
+        if voice and voice.startswith("clone:"):
+            try:
+                got_audio = False
+                async for part in self._stream_clone(text, lang, voice[len("clone:"):]):
+                    got_audio = True
+                    yield part
+                return
+            except Exception as e:  # noqa: BLE001
+                if got_audio:
+                    return  # cut mid-sentence: don't start again in another voice
+                # Cloning is in beta: if it fails, say the line in the stock voice rather than staying silent.
+                log.warning("cloned voice failed (%s); using %s for this line", e, settings.sarvam_tts_speaker)
+                voice = ""
         body = build_request(text, lang, voice, self.sample_rate)
         headers = {"api-subscription-key": settings.sarvam_api_key}
         r = await self._client.post(self.url, json=body, headers=headers)
@@ -161,6 +176,32 @@ class SarvamTTS:
                     return
                 yield part
 
+    async def _stream_clone(self, text: str, lang: str, voice_id: str) -> AsyncIterator[bytes]:
+        """A cloned voice, streamed: raw 16-bit PCM arrives as soon as the first sentence is ready."""
+        url = settings.sarvam_base_url.rstrip("/") + "/voices/clone/stream"
+        src_rate = 22050  # Sarvam's default stream rate
+        form = {"voice_id": voice_id, "text": text[:1000], "output_audio_codec": "linear16",
+                "language_code": LANGUAGES.get(lang, LANGUAGES["en"])["azure_locale"]}
+        headers = {"api-subscription-key": settings.sarvam_api_key}
+        async with self._client.stream("POST", url, data=form, headers=headers,
+                                       timeout=httpx.Timeout(20, connect=5)) as r:
+            if r.status_code >= 400:
+                raise RuntimeError(f"Sarvam clone error {r.status_code}: {(await r.aread())[:300]!r}")
+            rest = b""
+            async for raw in r.aiter_bytes():
+                if self._cancelled:
+                    return
+                raw = rest + raw
+                cut = len(raw) - (len(raw) % 2)
+                raw, rest = raw[:cut], raw[cut:]
+                if not raw:
+                    continue
+                pcm = resample_pcm16(raw, src_rate, self.sample_rate) if src_rate != self.sample_rate else raw
+                for part in chunk(pcm, self.sample_rate // 10 * 2):
+                    if self._cancelled:
+                        return
+                    yield part
+
     async def cancel(self) -> None:
         self._cancelled = True
 
@@ -169,12 +210,33 @@ class SarvamTTS:
         await self._client.aclose()
 
 
+async def create_clone(wav: bytes, name: str, language: str, gender: str) -> dict:
+    """Save a cloned voice from a short recording (the speaker's own, or with their permission)."""
+    url = settings.sarvam_base_url.rstrip("/") + "/voices/create"
+    async with httpx.AsyncClient(timeout=60) as c:
+        r = await c.post(url, headers={"api-subscription-key": settings.sarvam_api_key},
+                         data={"name": name[:100], "language": language, "gender": gender, "style": "conversational",
+                               "remove_background_noise": "true"},
+                         files={"file": ("voice.wav", wav, "audio/wav")})
+    try:
+        body = r.json()
+    except ValueError:
+        body = {"raw": r.text[:300]}
+    if r.status_code >= 400:
+        err = body.get("error") if isinstance(body, dict) else None
+        msg = (err or {}).get("message") if isinstance(err, dict) else None
+        reasons = (err or {}).get("failure_reasons") if isinstance(err, dict) else None
+        raise RuntimeError(msg or str(reasons or body)[:300])
+    data = body.get("data") or body
+    return {"id": data["voice_id"], "reference_text": data.get("reference_text", "")}
+
+
 SAMPLE_LINES = {
-    "en": "Hi, Priya here from Nest Homes. Is now a good time to talk?",
-    "hi": "नमस्ते, मैं Nest Homes से Priya बात कर रही हूँ। अभी दो मिनट बात हो सकती है?",
-    "te": "నమస్తే, నేను Nest Homes నుండి Priya మాట్లాడుతున్నాను. ఇప్పుడు రెండు నిమిషాలు మాట్లాడొచ్చా?",
-    "kn": "ನಮಸ್ಕಾರ, ನಾನು Nest Homes ಕಡೆಯಿಂದ Priya ಮಾತಾಡ್ತಿದ್ದೀನಿ. ಈಗ ಎರಡು ನಿಮಿಷ ಮಾತಾಡಬಹುದಾ?",
-    "ta": "வணக்கம், நான் Nest Homes-ல இருந்து Priya பேசுறேன். இப்போ ஒரு ரெண்டு நிமிஷம் பேசலாமா?",
+    "en": "Hi, {name} here from Nest Homes. Is now a good time to talk?",
+    "hi": "नमस्ते, मैं Nest Homes से {name} बात कर रही हूँ। अभी दो मिनट बात हो सकती है?",
+    "te": "నమస్తే, నేను Nest Homes నుండి {name} మాట్లాడుతున్నాను. ఇప్పుడు రెండు నిమిషాలు మాట్లాడొచ్చా?",
+    "kn": "ನಮಸ್ಕಾರ, ನಾನು Nest Homes ಕಡೆಯಿಂದ {name} ಮಾತಾಡ್ತಿದ್ದೀನಿ. ಈಗ ಎರಡು ನಿಮಿಷ ಮಾತಾಡಬಹುದಾ?",
+    "ta": "வணக்கம், நான் Nest Homes-ல இருந்து {name} பேசுறேன். இப்போ ஒரு ரெண்டு நிமிஷம் பேசலாமா?",
 }
 
 

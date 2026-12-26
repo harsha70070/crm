@@ -77,3 +77,45 @@ def test_think_filter_and_reasoning_off(monkeypatch):
     llm = OpenAICompatibleLLM(sarvam=True)
     body = llm._body(messages=[])
     assert "reasoning_effort" in body and body["reasoning_effort"] is None
+
+
+def test_cloned_voice_streams_pcm_and_falls_back(monkeypatch):
+    import asyncio
+
+    import httpx
+
+    from app.config import settings
+    from app.voice.tts import sarvam_tts as st
+
+    monkeypatch.setattr(settings, "sarvam_api_key", "k")
+    pcm = (b"\x10\x00" * 22050)  # one second at 22.05 kHz
+    seen = {}
+
+    def handler(req: httpx.Request):
+        if req.url.path.endswith("/voices/clone/stream"):
+            seen["form"] = req.content
+            return httpx.Response(200, content=pcm, headers={"content-type": "audio/pcm"})
+        return httpx.Response(500)
+
+    tts = st.SarvamTTS(sample_rate=16000)
+    tts._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    out = asyncio.run(_collect(tts.stream("ನಮಸ್ಕಾರ", "kn", "clone:svc-abc")))
+    assert b"svc-abc" in seen["form"] and b"kn-IN" in seen["form"] and b"linear16" in seen["form"]
+    assert abs(len(out) - 16000 * 2) < 400  # resampled to 16 kHz
+
+    def broken(req: httpx.Request):  # cloning down: the line is still spoken, in the stock voice
+        if req.url.path.endswith("/voices/clone/stream"):
+            return httpx.Response(503, json={"error": {"message": "busy"}})
+        import base64, io, wave
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes(b"\0\0" * 1600)
+        return httpx.Response(200, json={"audios": [base64.b64encode(buf.getvalue()).decode()]})
+
+    tts2 = st.SarvamTTS(sample_rate=16000)
+    tts2._client = httpx.AsyncClient(transport=httpx.MockTransport(broken))
+    assert len(asyncio.run(_collect(tts2.stream("ನಮಸ್ಕಾರ", "kn", "clone:svc-abc")))) == 3200
+
+
+async def _collect(gen):
+    return b"".join([p async for p in gen])

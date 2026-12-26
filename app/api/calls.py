@@ -290,12 +290,53 @@ async def voices_list():
         overrides = dict(agent.voices or {}) if agent else {}
         gender = agent.voice_gender if agent else "female"
     out = {"mode": voice_mode()}
+    clones = [{"speaker": "clone:" + c["id"], "label": f"{c.get('name') or 'Your voice'} · your own voice, every language",
+               "gender": c.get("gender", "male"), "clone": True} for c in (overrides.get("clones") or [])]
     for lang in ("te", "kn", "ta", "hi", "en"):
         items = ONE_VOICES if out["mode"] == "one" else CANDIDATES.get(lang, [])
         current = pick_speaker(lang, voice_for(lang, gender, overrides))
-        out[lang] = {"current": current, "voices": [
+        out[lang] = {"current": current, "voices": clones + [
             {"speaker": sp, "label": label, "gender": g} for sp, label, g in items if VOICE_OK.get(sp, True)]}
     return out
+
+
+@router.post("/voices/clone")
+async def voices_clone(body: dict):
+    """Make a voice from a short recording (10-15 s, WAV, sent as base64 by the browser). Only with the speaker's
+    permission: the request must say so."""
+    import base64
+
+    from app.voice.tts.sarvam_tts import create_clone
+
+    if not body.get("consent"):
+        raise HTTPException(400, "Please confirm this is your voice or that you have the speaker's permission.")
+    if not settings.sarvam_api_key:
+        raise HTTPException(400, "Add a Sarvam AI key first.")
+    try:
+        wav = base64.b64decode(str(body.get("audio_b64") or ""), validate=False)
+    except ValueError:
+        raise HTTPException(400, "The recording couldn't be read.") from None
+    if len(wav) < 24000 * 2 * 5 // 3:  # well under 5 seconds even at 8 kHz
+        raise HTTPException(400, "The recording is too short. Send 10 to 15 seconds of clear speech.")
+    if len(wav) > 20 * 1024 * 1024:
+        raise HTTPException(400, "The recording is too large. Send 10 to 15 seconds.")
+    name = str(body.get("name") or "My voice").strip()[:60]
+    gender = "female" if body.get("gender") == "female" else "male"
+    lang = str(body.get("language") or "te")
+    locale = {"te": "te-IN", "kn": "kn-IN", "ta": "ta-IN", "hi": "hi-IN", "en": "en-IN"}.get(lang, "te-IN")
+    try:
+        made = await create_clone(wav, name, locale, gender)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(422, f"Sarvam couldn't make a voice from this recording: {e}") from None
+    entry = {"id": made["id"], "name": name, "gender": gender, "language": lang, "reference_text": made["reference_text"]}
+    from app.db import db_session
+
+    with db_session() as db:
+        for agent in db.scalars(select(Agent)).all():
+            v = dict(agent.voices or {})
+            v["clones"] = [c for c in (v.get("clones") or []) if c.get("id") != entry["id"]] + [entry]
+            agent.voices = v
+    return {"ok": True, "speaker": "clone:" + entry["id"], **entry}
 
 
 @router.post("/voices/choose")
@@ -305,18 +346,27 @@ async def voices_choose(body: dict):
 
     lang, speaker = str(body.get("lang", "") or "all"), str(body.get("speaker", ""))
     allowed = {sp for sp, _, _ in ONE_VOICES} if lang == "all" else {sp for sp, _, _ in CANDIDATES.get(lang, [])}
-    if speaker not in allowed:
-        raise HTTPException(400, "Unknown voice")
     from app.db import db_session
 
     with db_session() as db:
-        for agent in db.scalars(select(Agent)).all():
+        agents = db.scalars(select(Agent)).all()
+        clones = {"clone:" + c["id"]: c for a in agents for c in ((a.voices or {}).get("clones") or [])}
+        if speaker.startswith("clone:"):
+            if speaker not in clones:
+                raise HTTPException(400, "Unknown voice")
+            lang = "all"  # a cloned voice speaks every language
+        elif speaker not in allowed:
+            raise HTTPException(400, "Unknown voice")
+        gender = next((g for sp, _, g in ONE_VOICES if sp == speaker), None) or clones.get(speaker, {}).get("gender")
+        for agent in agents:
             agent.voices = {**(agent.voices or {}), lang: speaker}
-    return {"ok": True, "lang": lang, "speaker": speaker}
+            if lang == "all" and gender in ("male", "female"):
+                agent.voice_gender = gender  # Hindi verbs and the stock fallback voice follow the voice's gender
+    return {"ok": True, "lang": lang, "speaker": speaker, "gender": gender}
 
 
 @router.get("/voices/preview")
-async def voice_preview(lang: str = "en", gender: str = "female", speaker: str = ""):
+async def voice_preview(lang: str = "en", gender: str = "female", speaker: str = "", name: str = ""):
     """A short sample of the agent's voice in one language (WAV), to compare voices before calling."""
     import io
     import wave
@@ -333,8 +383,20 @@ async def voice_preview(lang: str = "en", gender: str = "female", speaker: str =
         raise HTTPException(400, "Add a Sarvam AI key first.")
     tts = create_tts(24000)
     voice = speaker or LANGUAGES[lang]["voices"]["male" if gender == "male" else "female"]
+    from app.db import db_session
+
+    with db_session() as db:
+        agent = db.scalars(select(Agent).order_by(Agent.id)).first()
+        clones = list(((agent.voices or {}).get("clones") or []) if agent else [])
+        persona = agent.persona_name if agent else "Priya"
+    clone = next((c for c in clones if "clone:" + c["id"] == speaker), None)
+    if clone:
+        gender = clone.get("gender", gender)
+    line = SAMPLE_LINES[lang].format(name=(name or persona or "Priya")[:30])
+    if gender == "male" and lang == "hi":
+        line = line.replace("बात कर रही हूँ", "बात कर रहा हूँ")
     try:
-        pcm = b"".join([p async for p in tts.stream(SAMPLE_LINES[lang], lang, voice)])
+        pcm = b"".join([p async for p in tts.stream(line, lang, voice)])
     finally:
         await tts.close()
     buf = io.BytesIO()

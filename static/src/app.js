@@ -290,6 +290,47 @@
     const [best, cnt] = Object.entries(n).sort((a, b) => b[1] - a[1])[0];
     return cnt >= 3 && cnt * 2 >= latin * 0.6 ? best : null;
   };
+  async function toCloneWav(file) {
+    const buf = await file.arrayBuffer();
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    const ctx = new Ctx();
+    let audio;
+    try { audio = await ctx.decodeAudioData(buf.slice(0)); }
+    catch (e) { throw new Error("This browser couldn't read that file. Try an .mp3 or .wav, or record again."); }
+    finally { ctx.close && ctx.close(); }
+    const n = audio.length, mono = new Float32Array(n);
+    for (let c = 0; c < audio.numberOfChannels; c++) { const d = audio.getChannelData(c); for (let i = 0; i < n; i++) mono[i] += d[i] / audio.numberOfChannels; }
+    // Loudness every 50 ms; the hiss level is the quiet 10th percentile. Speech starts at the first window 12 dB
+    // above the hiss, and the clip ends at the last pause between 8 and 15 seconds, so no word is cut in half.
+    const sr = audio.sampleRate, win = Math.round(sr * 0.05), db = [];
+    for (let i = 0; i + win <= n; i += win) { let s2 = 0; for (let j = i; j < i + win; j++) s2 += mono[j] * mono[j]; db.push(10 * Math.log10(s2 / win + 1e-12)); }
+    const floor = [...db].sort((a, b) => a - b)[Math.floor(db.length * 0.1)] || -60;
+    const firstLoud = db.findIndex((d) => d > floor + 12);
+    const start = Math.max(0, (firstLoud < 0 ? 0 : firstLoud - 4)) * win;
+    const quiet = (k) => db[k] !== undefined && db[k] < floor + 6;
+    let endW = Math.min(db.length, Math.floor((start + sr * 15) / win));
+    for (let k = endW - 1; k > Math.floor((start + sr * 8) / win); k--) { if (quiet(k) && quiet(k - 1) && quiet(k - 2)) { endW = k; break; } }
+    const len = Math.min(n - start, endW * win - start);
+    if (len < sr * 5) throw new Error("The recording is too short. Record 10 to 15 seconds of speech.");
+    const off = new OfflineAudioContext(1, Math.ceil(len * 24000 / sr), 24000);
+    const src = off.createBuffer(1, len, sr); src.copyToChannel(mono.subarray(start, start + len), 0);
+    const node = off.createBufferSource(); node.buffer = src; node.connect(off.destination); node.start();
+    const out = (await off.startRendering()).getChannelData(0);
+    let peak = 0; for (const x of out) peak = Math.max(peak, Math.abs(x));
+    const gain = peak > 0 ? Math.min(4, 0.89 / peak) : 1, fade = 2400;
+    const pcm = new DataView(new ArrayBuffer(44 + out.length * 2));
+    const w = (o, str) => { for (let i = 0; i < str.length; i++) pcm.setUint8(o + i, str.charCodeAt(i)); };
+    w(0, "RIFF"); pcm.setUint32(4, 36 + out.length * 2, true); w(8, "WAVEfmt "); pcm.setUint32(16, 16, true); pcm.setUint16(20, 1, true);
+    pcm.setUint16(22, 1, true); pcm.setUint32(24, 24000, true); pcm.setUint32(28, 48000, true); pcm.setUint16(32, 2, true); pcm.setUint16(34, 16, true);
+    w(36, "data"); pcm.setUint32(40, out.length * 2, true);
+    for (let i = 0; i < out.length; i++) {
+      const f2 = Math.min(1, i / fade, (out.length - 1 - i) / fade);
+      pcm.setInt16(44 + i * 2, Math.max(-1, Math.min(1, out[i] * gain * f2)) * 32767, true);
+    }
+    let bin = ""; const bytes = new Uint8Array(pcm.buffer);
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(bin);
+  }
   const TRANSLATED = new Map();  // text -> English, so a re-render keeps what was already translated
   function renderTranscript(turns, opts = {}) {
     if (!turns || !turns.length) return '<div class="muted">No conversation recorded.</div>';
@@ -1375,7 +1416,19 @@
         <p style="margin-top:0">${h.voices.mode === "one" ? "One voice speaks every language, so when a caller moves from Telugu to Kannada or Hindi, Priya follows in the same voice. Pick a language to hear each voice in it, then tap <b>Use</b>." : `${esc(h.voices.provider)}. Pick a language, listen, and tap <b>Use</b> on the one you like.`} It applies to every call from now on.</p>
         <div class="seg voice-langs" role="tablist">${["te", "kn", "ta", "hi", "en"].map((l, i) => `<button class="btn${i ? "" : " active"}" role="tab" aria-selected="${!i}" data-vlang="${l}">${esc(LANG[l].native)}</button>`).join("")}</div>
         <div id="voice-list" class="voice-list" aria-live="polite"><p class="muted">Loading voices…</p></div>
-        <p class="muted" style="margin:12px 0 0">Still not natural enough? Add a Cartesia key as the Secret <code class="env">CARTESIA_API_KEY</code> (cartesia.ai, from $5/month) for its native Telugu, Kannada and Tamil speakers, or clone a real Telugu speaker's voice.</p></div></section>`}
+        <form class="voice-clone" id="voice-clone" autocomplete="off">
+          <h3>Use your own voice</h3>
+          <p class="muted" style="margin:0 0 10px">Record 10 to 15 seconds of natural speech in a quiet room (any phone recording works). Sarvam makes a voice from it that speaks Telugu, Kannada, Tamil, Hindi and English.</p>
+          <label class="field"><span>Recording</span><input type="file" id="vc-file" accept="audio/*,.m4a,.mp3,.wav,.aac,.ogg,.opus" required></label>
+          <div class="vc-row">
+            <label class="field"><span>Voice name</span><input type="text" id="vc-name" maxlength="60" placeholder="e.g. Harsha" required></label>
+            <label class="field"><span>Voice</span><select id="vc-gender"><option value="male">Male</option><option value="female">Female</option></select></label>
+            <label class="field"><span>Recorded in</span><select id="vc-lang">${["te", "kn", "ta", "hi", "en"].map((l) => `<option value="${l}">${esc(LANG[l].native)}</option>`).join("")}</select></label>
+          </div>
+          <label class="check"><input type="checkbox" id="vc-consent" required> This is my own voice, or the speaker has given permission to use it for calls.</label>
+          <button class="btn primary" type="submit" id="vc-go">Make my voice</button>
+          <p class="small muted" id="vc-status" aria-live="polite" style="margin:8px 0 0"></p>
+        </form></div></section>`}
       ${browser ? "" : (() => { const vi = h.voice_isolation || {}; return `<section class="panel"><div class="panel-head"><h2>Hear only the caller</h2></div><div class="panel-body small">
         <p style="margin-top:0">${vi.on ? `<b style="color:var(--good)">Voice isolation on</b> (${esc(vi.provider)}). TV, people nearby and street noise are removed before Priya listens.`
           : `<b style="color:var(--warn)">Basic filtering.</b> Priya ignores voices much quieter than the caller and sneeze/cough sounds. For TV and people talking right next to the caller, turn on voice isolation (the same kind of model LiveKit, Vapi and Retell use).`}</p>
@@ -1427,7 +1480,7 @@
         });
         $$("[data-use]").forEach((b) => b.onclick = async () => {
           b.disabled = true;
-          const one = voices.mode === "one";
+          const one = voices.mode === "one" || b.dataset.use.startsWith("clone:");
           try {
             await API.post("/api/voices/choose", { lang: one ? "all" : vlang, speaker: b.dataset.use });
             for (const l of one ? ["te", "kn", "ta", "hi", "en"] : [vlang]) voices[l].current = b.dataset.use;
@@ -1442,6 +1495,24 @@
         draw();
       });
       API.get("/api/voices").then((v) => { voices = v; draw(); }).catch((e) => { $("#voice-list").innerHTML = `<p class="muted">${esc(e.message)}</p>`; });
+      // Own voice: the browser turns any phone recording (m4a, mp3...) into a clean 24 kHz mono WAV of at most
+      // 15 seconds, starting where the speech starts, so the server needs no audio tools.
+      const vcForm = $("#voice-clone");
+      if (vcForm) vcForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const st = $("#vc-status"), go = $("#vc-go"), f = $("#vc-file").files[0];
+        if (!f) return;
+        go.disabled = true; st.textContent = "Preparing the recording…";
+        try {
+          const wav = await toCloneWav(f);
+          st.textContent = "Making your voice with Sarvam (about 10 seconds)…";
+          const res = await API.post("/api/voices/clone", { audio_b64: wav, name: $("#vc-name").value.trim(),
+            gender: $("#vc-gender").value, language: $("#vc-lang").value, consent: $("#vc-consent").checked });
+          const v = await API.get("/api/voices"); voices = v; draw();
+          st.innerHTML = `Done. <b>${esc(res.name)}</b> is at the top of the list: tap ▶ in each language to hear it, then <b>Use</b>.`;
+          vcForm.reset();
+        } catch (err) { st.textContent = err.message; } finally { go.disabled = false; }
+      };
     }
     if ($("#alert-test")) $("#alert-test").onclick = async () => {
       const b = $("#alert-test"); b.disabled = true;

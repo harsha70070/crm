@@ -436,3 +436,32 @@ def test_transfer_without_words_still_says_something():
     from app.voice.phrases import phrase
     for l in ("en", "hi", "te", "kn", "ta"):
         assert phrase("person_callback", l) and phrase("transfer_now", l)
+
+
+def test_own_voice_clone_and_use(client, monkeypatch):
+    import base64
+    import app.voice.tts.sarvam_tts as st
+    from app.config import settings
+
+    async def fake_create(wav, name, language, gender):
+        assert language == "te-IN" and gender == "male" and wav[:4] == b"RIFF"
+        return {"id": "svc-test123", "reference_text": "నమస్కారం అండి"}
+    monkeypatch.setattr(st, "create_clone", fake_create)
+    monkeypatch.setattr(settings, "sarvam_api_key", "k")
+    wav = b"RIFF" + b"\0" * (24000 * 2 * 12)
+    r = client.post("/api/voices/clone", json={"audio_b64": base64.b64encode(wav).decode(), "name": "Harsha",
+                                               "gender": "male", "language": "te", "consent": False})
+    assert r.status_code == 400  # no permission, no clone
+    r = client.post("/api/voices/clone", json={"audio_b64": base64.b64encode(wav).decode(), "name": "Harsha",
+                                               "gender": "male", "language": "te", "consent": True})
+    assert r.status_code == 200 and r.json()["speaker"] == "clone:svc-test123"
+    v = client.get("/api/voices").json()
+    assert v["te"]["voices"][0]["speaker"] == "clone:svc-test123"
+    r = client.post("/api/voices/choose", json={"speaker": "clone:svc-test123"})
+    assert r.status_code == 200 and r.json()["gender"] == "male"
+    v = client.get("/api/voices").json()
+    assert all(v[l]["current"] == "clone:svc-test123" for l in ("te", "kn", "ta", "hi", "en"))
+    from app.voice.languages import voice_for
+    from app.voice.tts.sarvam_tts import pick_speaker
+    assert pick_speaker("kn", voice_for("kn", "male", {"all": "clone:svc-test123"})) == "clone:svc-test123"
+    client.post("/api/voices/choose", json={"speaker": "priya"})  # put the default back for other tests
