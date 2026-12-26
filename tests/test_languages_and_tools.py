@@ -493,3 +493,19 @@ def test_romanised_indian_languages_switch_too():
     t = LanguageTracker(current="en", allowed=["en", "hi", "te", "kn", "ta"])
     assert t.update("Nenu Hyderabad lo mudu bedroom flat chustunnanu.", "en").switched and t.current == "te"
     assert not t.update("Sarjapur road lo site visit Saturday ok na?", "en").switched  # Tenglish in a Telugu call
+
+
+def test_priya_may_only_hang_up_when_the_caller_is_done():
+    import types
+    from app.voice.session import CallSession
+
+    def may(last, hint=None):
+        fake = types.SimpleNamespace(outcome_hint=hint, stt=object(), messages=[{"role": "user", "content": last}])
+        return CallSession._may_hang_up(fake)
+    assert not may("Nenoka plato nuktundana nuktunda.")      # garbled: ask again, don't hang up
+    assert not may("Sare, con Pallilo Plata.")
+    assert may("Okay, no problem. Thank you.")
+    assert may("సరే, ఉంటాను అండి")
+    assert may("Naaku interest ledu")
+    assert may("अभी नहीं, बाद में बात करते हैं")
+    assert may("anything", hint="qualified")

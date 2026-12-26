@@ -1,6 +1,8 @@
 """Calls, live monitor, analytics, system health."""
 from __future__ import annotations
 
+import logging
+
 from collections import Counter
 from datetime import timedelta
 
@@ -248,20 +250,27 @@ async def translate(body: dict):
     if not settings.sarvam_api_key:
         raise HTTPException(503, "Translation needs the Sarvam AI key")
     src = {"hi": "hi-IN", "te": "te-IN", "kn": "kn-IN", "ta": "ta-IN"}.get(str(body.get("lang") or ""), "auto")
-    try:
-        async with httpx.AsyncClient(timeout=15) as client:
-            r = await client.post("https://api.sarvam.ai/translate", headers={"api-subscription-key": settings.sarvam_api_key},
-                                  json={"input": text, "source_language_code": src, "target_language_code": "en-IN",
-                                        "model": "mayura:v1", "mode": "modern-colloquial"})
-        if r.status_code >= 400 and src != "auto":  # mixed lines: let Sarvam work out the language
-            async with httpx.AsyncClient(timeout=15) as client:
-                r = await client.post("https://api.sarvam.ai/translate", headers={"api-subscription-key": settings.sarvam_api_key},
-                                      json={"input": text, "source_language_code": "auto", "target_language_code": "en-IN",
-                                            "model": "mayura:v1"})
-        r.raise_for_status()
-        out = (r.json().get("translated_text") or "").strip()
-    except Exception as e:  # noqa: BLE001
-        raise HTTPException(502, "Couldn't translate right now. Try again in a moment.") from e
+    url, key = "https://api.sarvam.ai/translate", {"api-subscription-key": settings.sarvam_api_key}
+    if src == "auto":  # work out the language from the letters (Telugu, Kannada, Tamil, Hindi)
+        from app.voice.languages import detect_script_language
+        src = {"hi": "hi-IN", "te": "te-IN", "kn": "kn-IN", "ta": "ta-IN"}.get(detect_script_language(text) or "", "auto")
+    tries = ([{"model": "sarvam-translate:v1", "source_language_code": src}] if src != "auto" else []) + [
+        {"model": "mayura:v1", "source_language_code": src, "mode": "modern-colloquial"},
+        {"model": "mayura:v1", "source_language_code": "auto"}]
+    out, last = "", None
+    async with httpx.AsyncClient(timeout=15) as client:
+        for t in tries:  # newest model first (better with Telugu-English mixing), older ones as backup
+            try:
+                r = await client.post(url, headers=key, json={"input": text, "target_language_code": "en-IN", **t})
+                if r.status_code < 400 and (r.json().get("translated_text") or "").strip():
+                    out = r.json()["translated_text"].strip()
+                    break
+                last = f"{t['model']} {r.status_code}: {r.text[:160]}"
+            except Exception as e:  # noqa: BLE001
+                last = f"{t['model']}: {e}"
+    if not out:
+        logging.getLogger("nestweb.translate").warning("translation failed: %s", last)
+        raise HTTPException(502, "Couldn't translate right now. Try again in a moment.")
     if len(_TRANSLATIONS) > 2000:
         _TRANSLATIONS.clear()
     _TRANSLATIONS[text] = out

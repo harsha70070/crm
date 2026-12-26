@@ -618,3 +618,17 @@ def fix_wrong_script(text: str, call_lang: str) -> str:
     if kn_hits > te_hits:
         return kn
     return text
+
+
+# The caller is done: goodbye, thanks-and-no, not interested, call me later, wrong number. Priya may only hang up
+# after one of these (or after a booking / do-not-call / transfer), never because she didn't understand a sentence.
+CLOSING_PATTERNS = re.compile("|".join([
+    r"\bbye\b", r"good\s*bye", r"\bthank(s| you)\b", r"that'?s\s+all", r"not\s+interested", r"no\s+thanks?", r"\blater\b",
+    r"wrong\s+number", r"don'?t\s+want", r"\bbusy\b", r"call\s+(me\s+)?(back|later|tomorrow)",
+    r"interest\s+ledu", r"vaddu", r"\bvadhu\b", r"untanu", r"\bbeda\b", r"\bbeku\s*illa", r"nahi\s+chahiye", r"nahin\s+chahiye",
+    r"\bvenda(m)?\b", r"dhanyavad", r"\bnandri\b", r"tarvata", r"tharvatha", r"baad\s+mein", r"\bnanri\b",
+    r"థాంక్", r"ధన్యవాదాలు", r"వద్దు", r"ఇంట్రెస్ట్\s+లేదు", r"ఆసక్తి\s+లేదు", r"ఉంటాను", r"తర్వాత", r"బై", r"బిజీ", r"రాంగ్\s+నంబర్",
+    r"ಥ್ಯಾಂಕ್", r"ಧನ್ಯವಾದ", r"ಬೇಡ", r"ಆಮೇಲೆ", r"ಬೈ", r"ಬ್ಯುಸಿ", r"interest\s+ಇಲ್ಲ",
+    r"धन्यवाद", r"शुक्रिया", r"नहीं\s+चाहिए", r"बाद\s+में", r"बाय", r"बिज़ी|बिजी", r"इंटरेस्ट\s+नहीं", r"रखता\s+हूँ|रखती\s+हूँ", r"गलत\s+नंबर",
+    r"நன்றி", r"வேண்டாம்", r"அப்புறம்", r"பை\b", r"பிஸி",
+]), re.IGNORECASE)

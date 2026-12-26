@@ -29,7 +29,7 @@ from app.db import db_session
 from app.events import bus
 from app.models import Agent, Call, Lead, utcnow
 from app.voice.languages import (LANGUAGES, OPT_OUT_PATTERNS, VOICEMAIL_PATTERNS, LanguageTracker, asks_language_change,
-                                 classify_short, detect_language_request, detect_script_language, fix_wrong_script, looks_english, romanised_language, is_exclamation, is_line_check, is_noise_word, voice_for)
+                                 classify_short, detect_language_request, detect_script_language, CLOSING_PATTERNS, fix_wrong_script, looks_english, romanised_language, is_exclamation, is_line_check, is_noise_word, voice_for)
 from app.voice.llm.base import create_llm
 from app.voice.phrases import default_opening, phrase
 from app.voice.naturalness import Naturalizer
@@ -247,6 +247,8 @@ class CallSession:
             return
         self.ended = True
         self.end_reason = reason
+        log.info("call %s ended: %s (after %.0fs, %d caller turns)", self.call_id, reason,
+                 time.monotonic() - self._started_at, self._user_turns)
         ACTIVE_SESSIONS.pop(self.call_id, None)
         if self._iso is not None:
             self._iso.close()
@@ -391,6 +393,7 @@ class CallSession:
         self.transcript.append({"role": "user", "text": text, "lang": utter_lang,
                                 "t": round(time.monotonic() - self._started_at, 2)})
         await self._emit({"type": "transcript", "role": "user", "text": text, "lang": utter_lang})
+        log.info("call %s caller [%s, heard as %s]: %s", self.call_id, utter_lang, stt_lang or "-", text)
         if decision.switched:
             self._voice_lang = decision.lang
             self.transcript.append({"role": "system", "text": f"Language switched to {LANGUAGES[decision.lang]['name']} "
@@ -693,6 +696,8 @@ class CallSession:
         finally:
             if not filler_task.done():
                 filler_task.cancel()
+            if self._current_agent_turn and self._current_agent_turn["text"]:
+                log.info("call %s priya [%s]: %s", self.call_id, self._current_agent_turn.get("lang"), self._current_agent_turn["text"])
             if self._current_agent_turn and not self._current_agent_turn["text"]:
                 if self._current_agent_turn in self.transcript:
                     self.transcript.remove(self._current_agent_turn)
@@ -776,11 +781,26 @@ class CallSession:
                     add_to_dnd(db, self.lead.phone, args.get("reason", "asked on call"))
             return "added to do-not-call list"
         if name == "end_call":
+            if not self._may_hang_up():
+                # The AI wanted to hang up after a sentence it didn't follow (bad line, mixed language). A person
+                # wouldn't: keep the call going.
+                log.info("call %s: refused end_call, the caller hasn't said goodbye or no", self.call_id)
+                return ("NOT ended: the caller hasn't said goodbye, no or later. Don't say goodbye. If you didn't "
+                        "understand them, say so in one short line and ask again, or ask your question a simpler way.")
             if args.get("outcome") and self.outcome_hint not in ("qualified", "dnd_request", "transferred"):
                 self.outcome_hint = args["outcome"]
             self._pending_end = True
             return "ending call"
         return "unknown tool"
+
+    def _may_hang_up(self) -> bool:
+        if self.outcome_hint in ("qualified", "callback", "dnd_request", "transferred", "voicemail", "wrong_number"):
+            return True
+        if self.stt is None:  # typed tests: no line problems to guard against
+            return True
+        recent = [m.get("content") or "" for m in self.messages if m.get("role") == "user"][-2:]
+        recent = [re.sub(r"\[.*?\]", "", str(t)) for t in recent]
+        return any(CLOSING_PATTERNS.search(t) for t in recent)
 
     # ------------------------------------------------------------------ speaking
     async def _say(self, text: str, record: bool = False) -> None:
@@ -789,6 +809,7 @@ class CallSession:
                                     "t": round(time.monotonic() - self._started_at, 2)})
             self.messages.append({"role": "assistant", "content": text})
             await self._emit({"type": "transcript", "role": "agent", "text": text, "lang": self.lang})
+            log.info("call %s priya [%s, fixed line]: %s", self.call_id, self.lang, text)
         for part in (speech_chunks(text) if self.transport.mode == "audio" else [text]):
             await self._enqueue(part)
 
