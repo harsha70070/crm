@@ -149,7 +149,7 @@ class CallSession:
         start_lang = (self.lead.preferred_language if self.lead and self.lead.preferred_language
                       in (self.agent.languages or []) else self.agent.default_language) or "en"
         self.tracker = LanguageTracker(current=start_lang, allowed=list(self.agent.languages or ["en"]),
-                                       mode="auto" if settings.language_switch == "auto" else "on_request")
+                                       mode=settings.language_switch if settings.language_switch in ("auto", "follow") else "on_request")
         self.tracker.history.append(start_lang)
         self._voice_lang = start_lang  # the language whose voice is speaking (one voice per reply, see _enqueue)
         self.llm = create_llm()
@@ -418,7 +418,11 @@ class CallSession:
         cur = LANGUAGES[self.lang]["name"]
         if decision.switched:
             self.natural.allow_ack_next = True
-            note = f"\n[The customer asked for {cur}. Say a short yes in {cur} and reply in {cur} from now on.]"
+            if decision.reason == "caller switched":
+                note = (f"\n[The customer is now speaking {cur}. Answer what they said in {cur}, naturally, as if you had "
+                        f"been speaking {cur} all along. Don't comment on the language change.]")
+            else:
+                note = f"\n[The customer asked for {cur}. Say a short yes in {cur} and reply in {cur} from now on.]"
         elif decision.offer:
             other = LANGUAGES[decision.offer]["name"]
             self._offer_lang = decision.offer  # the question is added after the reply (see _respond)
@@ -448,7 +452,7 @@ class CallSession:
 
         The caller holds the phone at their mouth, so their voice is much louder than voices a few metres away.
         We learn the caller's level from their first answers and ignore speech that is far quieter, and speech in
-        another language that is also quieter (the caller switches language by asking, not by mumbling)."""
+        another language that is also quieter (a caller who switches language speaks at their normal level)."""
         levels, self._utt_levels = self._utt_levels, []
         if not levels:
             return False

@@ -103,7 +103,7 @@ class Settings:
     disclose_ai_in_greeting: bool = field(default_factory=lambda: os.getenv("DISCLOSE_AI_IN_GREETING", "0").strip() in ("1", "true", "yes"))
     # on_request: change language only when the caller asks (the agent offers once if they clearly speak another one).
     # auto: follow whatever language the caller speaks.
-    language_switch: str = field(default_factory=lambda: (os.getenv("LANGUAGE_SWITCH", "on_request").strip().lower() or "on_request"))
+    language_switch: str = field(default_factory=lambda: (os.getenv("LANGUAGE_SWITCH", "follow").strip().lower() or "follow"))
     # Ask the speech service to ignore short or weak sounds (horns, road noise). Set 0 to turn off.
     stt_noise_filter: bool = field(default_factory=lambda: os.getenv("STT_NOISE_FILTER", "1").strip() not in ("0", "false", "no"))
     redact_pii: bool = field(default_factory=lambda: _env_bool("REDACT_PII", False))

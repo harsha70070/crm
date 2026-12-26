@@ -111,14 +111,14 @@ def test_low_confidence_language_ignored():
 
 def test_switch_only_on_request_with_one_polite_offer():
     from app.voice.languages import asks_language_change, is_noise_word
-    t = LanguageTracker(current="en", allowed=["en", "hi", "te", "kn"])
+    t = LanguageTracker(current="en", allowed=["en", "hi", "te", "kn"], mode="on_request")
     d = t.update("నేను ఇన్వెస్ట్మెంట్ కోసం చూస్తున్నాను")
     assert not d.switched and d.offer == "te"                          # spoke Telugu: agent asks, doesn't switch
     assert t.update("no, English is fine").lang == "en"                # declined
     assert t.update("నాకు ప్లాట్ కావాలి అండి").offer is None             # not asked again
     assert t.update("Hindi mein baat karte hai").lang == "hi"          # explicit request always works
     assert t.update("not Hindi, can we talk in Telugu?").lang == "te"  # last language named wins
-    t2 = LanguageTracker(current="en", allowed=["en", "te", "kn"])
+    t2 = LanguageTracker(current="en", allowed=["en", "te", "kn"], mode="on_request")
     assert t2.update("ನನಗೆ 3 BHK ಬೇಕು ರೀ").offer == "kn"
     assert t2.update("ಹೌದು").switched                                  # yes to the offer
     assert asks_language_change("can you change the language?")
@@ -186,10 +186,10 @@ def test_live_call_findings():
     from app.voice.languages import OPT_OUT_PATTERNS as O, LanguageTracker, detect_language_request
     assert O.search("Marikalcheyodu.") and not O.search("tension cheyoddu")      # romanised Telugu opt-out
     assert detect_language_request("Kannadali matadi.") == "kn"
-    t = LanguageTracker(current="te", allowed=["en", "te"])
+    t = LanguageTracker(current="te", allowed=["en", "te"], mode="on_request")
     assert t.update("Tell me about all your projects").offer == "en"          # one English sentence -> offer
     assert t.update("My budget is thirty lakhs").lang == "en"                  # kept talking English = yes
-    t2 = LanguageTracker(current="en", allowed=["en", "te"])
+    t2 = LanguageTracker(current="en", allowed=["en", "te"], mode="on_request")
     t2.update("Can we talk in Telugu?")
     assert t2.update("But yet be a mile accurate today").offer is None         # chosen language is final
 
@@ -237,7 +237,7 @@ def test_tamil():
     from app.voice.phrases import phrase
     assert detect_language_request("Tamil la pesunga") == "ta" and detect_language_request("தமிழ்ல பேசுங்க") == "ta"
     assert detect_script_language("எனக்கு சென்னையில 2 BHK வேணும்") == "ta"
-    t = LanguageTracker(current="en", allowed=["en", "hi", "te", "kn", "ta"])
+    t = LanguageTracker(current="en", allowed=["en", "hi", "te", "kn", "ta"], mode="on_request")
     assert t.update("எனக்கு சென்னையில வீடு வேணும்").offer == "ta" and t.update("ஆமா").lang == "ta"
     assert classify_short("ஆமா") == "continuer" and classify_short("ஒரு நிமிஷம்") == "hold" and classify_short("வேண்டாம்") == "negative"
     assert O.search("இனிமே கால் பண்ணாதீங்க") and is_line_check("ஹலோ ஹலோ")
@@ -469,3 +469,15 @@ def test_one_voice_for_every_language(monkeypatch):
     assert {pick_speaker(l, voice_for(l, "female", chosen)) for l in ("te", "kn", "ta", "hi", "en")} == {"neha"}
     body = build_request("ಸರಿ", "kn", voice_for("kn", "female", chosen), 16000)
     assert body["speaker"] == "neha" and body["model"] == "bulbul:v3" and body["language_code"] == "kn-IN"
+
+
+def test_follow_the_caller_mid_call():
+    from app.voice.languages import LanguageTracker
+    t = LanguageTracker(current="te", allowed=["en", "hi", "te", "kn", "ta"])
+    assert not t.update("Sarjapur road lo site visit Saturday ok na?", "en").switched  # Tenglish stays Telugu
+    assert t.update("ನಾನು ಬೇರೆದ್ರಲ್ಲೇ ತಗೊಳ್ಳೋಣ ಅಂತ ಅನ್ಕೊತಿದ್ದೀವಿ", "kn").switched and t.current == "kn"
+    assert t.update("हाँ नहीं वो नहीं, इसका तो हमने यहाँ पे देखने के लिए सोच रहे", "hi").switched and t.current == "hi"
+    assert not t.update("ok", "en").switched
+    assert not t.update("ಹೌದು ಸರಿ", "kn").switched  # two words: wait for the next sentence
+    assert t.update("ಆಯ್ತು ಬನ್ನಿ ನೋಡೋಣ", "kn").switched and t.current == "kn"
+    assert t.update("Can you tell me the price of the three BHK flat?", "en").switched and t.current == "en"

@@ -182,10 +182,25 @@ monday morning evening one two three four five ten hundred thousand around appro
 actually really well then if like let me us some any all""".split())
 
 
+# Little words that only exist in romanised Telugu / Kannada / Tamil / Hindi: one of them makes a sentence Tenglish,
+# Kanglish or Hinglish, however many English nouns it has ("Sarjapur road lo site visit Saturday ok na?").
+_ROMANISED_INDIC = {
+    "lo", "lone", "na", "naa", "ga", "kavali", "kaavali", "kavala", "undi", "untundi", "unnayi", "unnai", "ledu", "levu",
+    "andi", "garu", "cheppandi", "chepta", "chestanu", "chesta", "enti", "ekkada", "eppudu", "entha", "bagundi",
+    "sare", "avunu", "kada", "kani", "inka", "nenu", "meeru", "meeku", "maa", "mee", "aa", "ee", "ante",
+    "beku", "illa", "ide", "alli", "nalli", "heli", "swalpa", "maadi", "ree", "houdu", "aytu", "ella", "yaake", "ondu",
+    "venum", "irukku", "sollunga", "enna", "inga", "anga", "seri", "illai", "romba", "konjam",
+    "hai", "hain", "kya", "nahi", "nahin", "mujhe", "chahiye", "aap", "aapka", "kab", "kahan", "kitna", "thik",
+    "theek", "accha", "acha", "haan", "ka", "ke", "ki", "ko", "se", "bhi", "toh", "matlab", "yaar", "ji",
+}
+
+
 def looks_english(text: str) -> bool:
     """A real English sentence, not Hindi/Telugu/Kannada written in English letters ("mujhe ghar chahiye")."""
     words = [w.strip(".,!?'\"").lower() for w in text.split()]
     words = [w for w in words if w and not w.isdigit()]
+    if any(w in _ROMANISED_INDIC for w in words):
+        return False
     return bool(words) and sum(w in _ENGLISH_WORDS for w in words) / len(words) >= 0.5
 
 
@@ -370,8 +385,10 @@ class LanguageTracker:
     current: str = "en"
     allowed: list[str] = field(default_factory=lambda: list(LANGUAGES))
     min_words_to_switch: int = 2
-    # "on_request": only switch when the caller asks (or says yes when the agent offers). "auto": follow the caller.
-    mode: str = "on_request"
+    # "follow" (default): answer in the language the caller is speaking, as soon as they say a clear sentence in it
+    # (3+ real words; a word or two of English or another language inside a sentence is normal mixing and changes
+    # nothing). "on_request": only switch when the caller asks (or says yes when offered). "auto": the old eager mode.
+    mode: str = "follow"
     _pending: str | None = None
     offered: str | None = None
     _declined: set = field(default_factory=set)
@@ -385,9 +402,35 @@ class LanguageTracker:
             self.offered = None
             self._chosen = True  # the caller picked a language themselves: never offer another one by ourselves
             return self._set(requested, before, "explicit request")
+        if self.mode == "follow":
+            return self._update_follow(text, stt_lang, before)
         if self.mode != "auto":
             return self._update_on_request(text, stt_lang, before)
         return self._update_auto(text, stt_lang, before)
+
+    def _update_follow(self, text: str, stt_lang: str | None, before: str) -> LanguageDecision:
+        """Mirror the caller like a good telecaller: Telugu -> Kannada -> Hindi mid-call, same voice.
+        Noise, background voices and sneezes never get here (the call session drops them first)."""
+        script_lang = detect_script_language(text)
+        words = _meaningful_word_count(text)
+        candidate = None
+        if script_lang and script_lang != self.current:
+            candidate = script_lang  # Kannada letters can't be Telugu
+        elif not script_lang and self.current != "en":
+            # A real English sentence in a Telugu call ("Can you tell me the price of the 3 BHK?"), not Tenglish
+            # ("Sarjapur road lo site visit Saturday ok na?").
+            if _latin_word_count(text) >= 4 and looks_english(text) and not script_lang_is_indic(text):
+                candidate = "en"
+        elif not script_lang and self.current == "en" and stt_lang and stt_lang != "en" and not looks_english(text):
+            candidate = stt_lang  # romanised Hindi/Telugu the speech service recognised ("aap ka project kahan hai")
+        if not candidate or candidate not in self.allowed:
+            self._pending = None
+            return LanguageDecision(self.current, False)
+        strong = words >= 3 or (candidate == "en" and _latin_word_count(text) >= 5)
+        if strong or self._pending == candidate:
+            return self._set(candidate, before, "caller switched")
+        self._pending = candidate  # "ಹೌದು ಸರಿ": two words; switch if the next sentence is Kannada too
+        return LanguageDecision(self.current, False, "waiting for more evidence")
 
     def _update_on_request(self, text: str, stt_lang: str | None, before: str) -> LanguageDecision:
         """Never switch by itself. If the caller clearly speaks another language, the agent asks once whether to switch;
