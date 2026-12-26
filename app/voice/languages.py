@@ -378,7 +378,7 @@ def voice_mode() -> str:
 def voice_for(lang: str, gender: str = "female", overrides: dict | None = None) -> str:
     """The voice for this language. In one-voice mode (default) the agent's single voice (overrides["all"]) is used
     for every language and per-language picks are ignored, so the voice never changes when the language does."""
-    if overrides and overrides.get("all") and (voice_mode() == "one" or str(overrides["all"]).startswith("clone:")):
+    if overrides and overrides.get("all") and (voice_mode() == "one" or str(overrides["all"]).startswith(("clone:", "cartesia:"))):
         return overrides["all"]  # one voice for every language (a stock voice, or "clone:<id>" = a cloned voice)
     if overrides and overrides.get(lang):
         v = overrides[lang]

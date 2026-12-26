@@ -84,8 +84,8 @@ def pick_speaker(lang: str, voice: str) -> str:
     import json
     import os
 
-    if voice and voice.startswith("clone:"):
-        return voice  # a cloned voice ("clone:<voice_id>"): speaks every language
+    if voice and (voice.startswith("clone:") or voice.startswith("cartesia:")):
+        return voice  # a cloned voice ("clone:<id>") or a Cartesia voice ("cartesia:<id>"): speaks every language
     if voice and "neural" not in voice.lower() and "-" not in voice:
         return voice
     style = voice_mode()

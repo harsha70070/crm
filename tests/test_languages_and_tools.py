@@ -367,8 +367,13 @@ def test_cartesia_falls_back_to_sarvam(monkeypatch):
     async def sarvam(text, lang, voice, rate="+0%"):
         yield b"\x01\x00" * 160
     t._fallback.stream = sarvam
-    async def run(): return b"".join([p async for p in t.stream("నమస్తే", "te", "")])
-    assert asyncio.run(run()) == b"\x01\x00" * 160 and t._off        # Sarvam spoke; Cartesia off for the call
+    async def run(v): return b"".join([p async for p in t.stream("నమస్తే", "te", v)])
+    assert asyncio.run(run("cartesia:voice-te")) == b"\x01\x00" * 160 and t._off  # Sarvam spoke; Cartesia off for the call
+    calls = []
+    async def post2(*a, **k): calls.append(1); return R()
+    t2 = ct.CartesiaTTS(16000); t2._client.post = post2; t2._fallback.stream = sarvam
+    async def run2(): return b"".join([p async for p in t2.stream("నమస్తే", "te", "priya")])
+    assert asyncio.run(run2()) == b"\x01\x00" * 160 and not calls  # a Sarvam voice never goes to Cartesia
 
 
 def test_language_name_in_any_script_and_repeated():

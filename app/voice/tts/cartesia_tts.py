@@ -1,9 +1,9 @@
-"""Cartesia Sonic text-to-speech: native Indian voices (Telugu, Kannada, Tamil, Hindi...) for a premium sound.
+"""Cartesia Sonic 3.6 text-to-speech: an optional premium voice next to Sarvam's.
 
-Turn on with CARTESIA_API_KEY (Cloudflare Secret). Voices per language come from CARTESIA_VOICES
-('{"te": "<voice id>", ...}'), or are picked automatically from Cartesia's library (a native voice of the
-agent's gender for that language). Anything Cartesia can't do (no voice for a language, an error, out of
-credit) is spoken by Sarvam instead, so a call never goes silent.
+With CARTESIA_API_KEY set (Cloudflare Secret), Cartesia's Indian voices are listed in the voice picker as
+"cartesia:<voice id>". Nothing changes until one is chosen: then that one voice speaks every language
+(Cartesia keeps a voice's sound when the language changes). Any other voice, or anything Cartesia can't do
+(an error, out of credit), is spoken by Sarvam, so a call never goes silent.
 """
 from __future__ import annotations
 
@@ -75,12 +75,9 @@ class CartesiaTTS:
         return vid
 
     async def stream(self, text: str, lang: str, voice: str, rate: str = "+0%") -> AsyncIterator[bytes]:
-        from app.voice.languages import LANGUAGES
-
         self._cancelled = False
-        info = LANGUAGES.get(lang) or LANGUAGES["en"]
-        gender = "male" if voice and voice == info["voices"].get("male") else "female"
-        vid = None if self._off else await self._voice(lang, gender)
+        # Only a chosen Cartesia voice goes to Cartesia; Sarvam voices and cloned voices stay on Sarvam.
+        vid = voice[len("cartesia:"):] if (voice or "").startswith("cartesia:") and not self._off else None
         if vid:
             out_rate = self.sample_rate if self.sample_rate in RATES else 16000
             body = {"model_id": MODEL, "transcript": text, "voice": {"mode": "id", "id": vid}, "language": lang,
@@ -102,6 +99,8 @@ class CartesiaTTS:
                 return
             except Exception as e:
                 log.warning("Cartesia TTS failed (%s); Sarvam speaks this sentence", str(e)[:200])
+        if (voice or "").startswith("cartesia:"):
+            voice = ""  # Sarvam's stock voice for this sentence
         async for part in self._fallback.stream(text, lang, voice, rate):
             if self._cancelled:
                 return
@@ -115,3 +114,36 @@ class CartesiaTTS:
         self._cancelled = True
         await self._fallback.close()
         await self._client.aclose()
+
+
+_LIBRARY: dict = {"at": 0.0, "voices": []}
+
+
+async def list_indian_voices() -> list[dict]:
+    """Cartesia voices for our languages (Telugu first), cached for an hour. Each speaks every language."""
+    import time
+
+    if not cartesia_enabled():
+        return []
+    if _LIBRARY["voices"] and time.time() - _LIBRARY["at"] < 3600:
+        return _LIBRARY["voices"]
+    found: dict[str, dict] = {}
+    async with httpx.AsyncClient(timeout=15) as c:
+        for lang in ("te", "kn", "ta", "hi"):
+            try:
+                r = await c.get(f"{API}/voices", headers=_headers(), params={"language": lang, "limit": 20})
+                r.raise_for_status()
+                data = r.json()
+                items = data.get("data", data) if isinstance(data, dict) else data
+                for v in items or []:
+                    vid = v.get("id")
+                    if not vid or vid in found:
+                        continue
+                    g = str(v.get("gender") or "").lower()
+                    found[vid] = {"id": vid, "name": (v.get("name") or "Cartesia voice").strip(), "language": lang,
+                                  "gender": "male" if g.startswith("masc") or g == "male" else "female"}
+            except Exception as e:  # noqa: BLE001
+                log.warning("Cartesia voice list for %s failed: %s", lang, str(e)[:200])
+    _LIBRARY.update(at=time.time(), voices=list(found.values()))
+    log.info("Cartesia voices found: %d", len(found))
+    return _LIBRARY["voices"]

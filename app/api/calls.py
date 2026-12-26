@@ -290,12 +290,17 @@ async def voices_list():
         overrides = dict(agent.voices or {}) if agent else {}
         gender = agent.voice_gender if agent else "female"
     out = {"mode": voice_mode()}
+    from app.voice.tts.cartesia_tts import list_indian_voices
+
+    lang_name = {"te": "Telugu", "kn": "Kannada", "ta": "Tamil", "hi": "Hindi"}
+    premium = [{"speaker": "cartesia:" + v["id"], "label": f"{v['name']} · Cartesia premium ({lang_name.get(v['language'], v['language'])} voice)",
+                "gender": v["gender"]} for v in await list_indian_voices()]
     clones = [{"speaker": "clone:" + c["id"], "label": f"{c.get('name') or 'Your voice'} · your own voice, every language",
                "gender": c.get("gender", "male"), "clone": True} for c in (overrides.get("clones") or [])]
     for lang in ("te", "kn", "ta", "hi", "en"):
         items = ONE_VOICES if out["mode"] == "one" else CANDIDATES.get(lang, [])
         current = pick_speaker(lang, voice_for(lang, gender, overrides))
-        out[lang] = {"current": current, "voices": clones + [
+        out[lang] = {"current": current, "voices": clones + premium + [
             {"speaker": sp, "label": label, "gender": g} for sp, label, g in items if VOICE_OK.get(sp, True)]}
     return out
 
@@ -351,13 +356,19 @@ async def voices_choose(body: dict):
     with db_session() as db:
         agents = db.scalars(select(Agent)).all()
         clones = {"clone:" + c["id"]: c for a in agents for c in ((a.voices or {}).get("clones") or [])}
-        if speaker.startswith("clone:"):
-            if speaker not in clones:
+        cartesia = {}
+        if speaker.startswith("cartesia:"):
+            from app.voice.tts.cartesia_tts import list_indian_voices
+
+            cartesia = {"cartesia:" + v["id"]: v for v in await list_indian_voices()}
+        if speaker.startswith("clone:") or speaker.startswith("cartesia:"):
+            if speaker not in clones and speaker not in cartesia:
                 raise HTTPException(400, "Unknown voice")
-            lang = "all"  # a cloned voice speaks every language
+            lang = "all"  # a cloned or Cartesia voice speaks every language
         elif speaker not in allowed:
             raise HTTPException(400, "Unknown voice")
-        gender = next((g for sp, _, g in ONE_VOICES if sp == speaker), None) or clones.get(speaker, {}).get("gender")
+        gender = (next((g for sp, _, g in ONE_VOICES if sp == speaker), None) or clones.get(speaker, {}).get("gender")
+                  or cartesia.get(speaker, {}).get("gender"))
         for agent in agents:
             agent.voices = {**(agent.voices or {}), lang: speaker}
             if lang == "all" and gender in ("male", "female"):
@@ -410,8 +421,6 @@ def voices_status() -> dict:
     from app.voice.languages import voice_for, voice_mode
     from app.voice.tts.sarvam_tts import pick_speaker
 
-    if cartesia_enabled():
-        return {"provider": "Cartesia Sonic (native voices), Sarvam as backup"}
     mode = voice_mode()
     out = {"provider": "Sarvam Bulbul (one voice for every language)" if mode == "one" else "Sarvam Bulbul (native voice per language)",
            "mode": mode, "speakers": {l: pick_speaker(l, "") for l in ("en", "hi", "te", "kn", "ta")}}
